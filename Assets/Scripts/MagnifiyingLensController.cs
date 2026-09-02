@@ -377,8 +377,12 @@ public class MagnifiyingLens : MonoBehaviour
 
     LensPlacement _layout;
     bool _layoutApplied;
+    /// <summary>Seconds a released lens takes to be exactly back on its dog.</summary>
+    const float HomeOverSeconds = 0.35f;
+
     Vector3 _smoothedLayoutPos;
     bool _layoutPosInitialized;
+    float _homeBlend;
     int _layoutKey;
     Color _baseBorderColor;
     bool _baseBorderCaptured;
@@ -525,12 +529,11 @@ public class MagnifiyingLens : MonoBehaviour
         // simply follows its dog now and hides when the dog leaves the frame.
         // A director-supplied position replaces the dog anchor, but is eased into
         // rather than snapped to — joining a fused group is a move, and a bubble
-        // that teleports reads as a bug. Eased back out as well: the fused bubble
-        // returning to its dog is the same move in reverse.
+        // that teleports reads as a bug. The way BACK is a fixed-time blend:
+        // an exponential chase of a moving dog never catches it (the lag is
+        // velocity/lerpSpeed, and the old 1cm release threshold was never met),
+        // which left every lens that had ever fused trailing beside its dog.
         Vector3 restTarget = anchor + _smoothedOffset;
-        Vector3 target = _layoutApplied && _layout.Position.HasValue
-            ? _layout.Position.Value + _smoothedOffset
-            : restTarget;
 
         if (_layoutApplied && _layout.Position.HasValue)
         {
@@ -539,18 +542,20 @@ public class MagnifiyingLens : MonoBehaviour
                 _smoothedLayoutPos = restTarget;
                 _layoutPosInitialized = true;
             }
-        }
-        else if (_layoutPosInitialized
-                 && (_smoothedLayoutPos - restTarget).sqrMagnitude < 0.0001f)
-        {
-            _layoutPosInitialized = false;   // home again; follow the dog directly
-        }
-
-        if (_layoutPosInitialized)
-        {
+            _homeBlend = 1f;
             _smoothedLayoutPos = Vector3.Lerp(
-                _smoothedLayoutPos, target, Time.deltaTime * placementLerpSpeed);
+                _smoothedLayoutPos, _layout.Position.Value + _smoothedOffset,
+                Time.deltaTime * placementLerpSpeed);
             transform.position = _smoothedLayoutPos;
+        }
+        else if (_layoutPosInitialized)
+        {
+            // Released: glide home over HomeOverSeconds, then follow exactly.
+            _homeBlend = Mathf.MoveTowards(_homeBlend, 0f, Time.deltaTime / HomeOverSeconds);
+            _smoothedLayoutPos = Vector3.Lerp(
+                _smoothedLayoutPos, restTarget, Time.deltaTime * placementLerpSpeed);
+            transform.position = Vector3.Lerp(restTarget, _smoothedLayoutPos, _homeBlend);
+            if (_homeBlend <= 0f) _layoutPosInitialized = false;
         }
         else
         {
