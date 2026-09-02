@@ -91,6 +91,7 @@ public class InfiniteSkyBackdrop : MonoBehaviour
 
     readonly System.Collections.Generic.List<Camera> _closeCams = new();
     float _closeCamRescanAt;
+    Transform _playSurface;
 
     void LateUpdate()
     {
@@ -127,15 +128,25 @@ public class InfiniteSkyBackdrop : MonoBehaviour
                     _closeCams.Add(cam);
         }
 
-        GetZoneColors(altitude, out Color top, out Color bottom);
-        Color sky = Color.Lerp(bottom, top, 0.5f);
+        // Each camera gets the sky at ITS OWN dog's altitude. One global
+        // colour painted a night-sky bubble onto a daytime screen whenever the
+        // leader was far above the dog the lens was actually showing.
+        if (_playSurface == null)
+        {
+            var pan = GameObject.Find("trampoline");
+            if (pan != null) _playSurface = pan.transform;
+        }
 
         for (int i = 0; i < _closeCams.Count; i++)
         {
             var cam = _closeCams[i];
             if (cam == null) continue;
+            float camAltitude = _playSurface != null
+                ? cam.transform.position.y - _playSurface.position.y
+                : altitude;
+            GetZoneColors(camAltitude, out Color top, out Color bottom);
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = sky;
+            cam.backgroundColor = Color.Lerp(bottom, top, 0.5f);
         }
     }
 

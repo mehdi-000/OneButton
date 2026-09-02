@@ -231,8 +231,15 @@ public class LensLayoutDirector : MonoBehaviour
         for (int i = 0; i < _lenses.Count; i++)
         {
             var l = _lenses[i];
-            if (l != null && l.isActiveAndEnabled && l.WantsLayout)
-                _active.Add(l);
+            if (l == null || !l.isActiveAndEnabled || !l.WantsLayout) continue;
+            // An edge-marked dog is represented by its MARKER, and the marker
+            // shows the dog's own camera feed. A marked dog folded into a
+            // merge would band that camera — and every marker of the group
+            // would suddenly show the whole composite, dogs doubled across
+            // markers. Off screen means: no fusing, own feed, one dog per
+            // marker. (The drop is invisible — the dog is off screen.)
+            if (OffscreenDogIndicators.IsMarked(l.Dog)) continue;
+            _active.Add(l);
         }
 
         // Stable ordering. Anything live would let two dogs swap order and take

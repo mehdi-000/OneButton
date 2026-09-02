@@ -92,6 +92,9 @@ public class MagnifiyingLens : MonoBehaviour
 
     public float RestingZ => AnchorZ + offset.z;
 
+    /// <summary>What the close-up sees normally: the world plus the dogs' own layer.</summary>
+    static int NormalCloseMask => (1 << 0) | (1 << PlayerController.DogRenderLayer);
+
     /// <summary>
     /// Rotation-stable anchor: the body's PIVOT, not its centre of mass. The
     /// COM swings around the pivot while the dog spins, and everything the
@@ -187,10 +190,7 @@ public class MagnifiyingLens : MonoBehaviour
                 _closeUpCam = cams[i];
                 _baseCloseUpOrtho = cams[i].orthographicSize;
                 _closeUpBaseLocalPos = cams[i].transform.localPosition;
-                // The close-up shows THE DOG, not whatever scenery drifts by —
-                // and in the fused bands, scenery is what made every band a
-                // different colour with a hard line between them.
-                _closeUpCam.cullingMask = 1 << PlayerController.DogRenderLayer;
+                _closeUpCam.cullingMask = NormalCloseMask;
                 break;
             }
             return _closeUpCam;
@@ -225,6 +225,10 @@ public class MagnifiyingLens : MonoBehaviour
         cam.targetTexture = shared;
         cam.rect = band;
         cam.orthographicSize = Mathf.Max(0.05f, ortho);
+        // Bands show the dog on clean glass: every band rendering its own
+        // patch of scenery is what drew a hard seam between them. The normal
+        // close view keeps the world (clouds, planets, real sky brightness).
+        cam.cullingMask = 1 << PlayerController.DogRenderLayer;
     }
 
     public void ClearSplitView()
@@ -238,6 +242,7 @@ public class MagnifiyingLens : MonoBehaviour
         cam.targetTexture = closeViewTexture;
         cam.rect = new Rect(0f, 0f, 1f, 1f);
         cam.orthographicSize = _baseCloseUpOrtho;
+        cam.cullingMask = NormalCloseMask;
     }
 
     /// <summary>The texture this bubble displays — the shared one when fused.</summary>
