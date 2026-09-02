@@ -59,7 +59,7 @@ public class LensLayoutDirector : MonoBehaviour
     [SerializeField] float fuseAt = 0.15f;
     [Tooltip("Length of the whole klatsch in seconds: the first 40% is the squash, the rest is the wobble of the fused bubble settling.")]
     [Range(0.2f, 2f)]
-    [SerializeField] float fuseOverSeconds = 0.75f;
+    [SerializeField] float fuseOverSeconds = 0.55f;
     [Tooltip("Size of the fused bubble. √2 ≈ 1.41 is exact volume conservation for a pair — the new bubble visibly holds the mass of both.")]
     [Range(1f, 2f)]
     [SerializeField] float fusedScale = 1.41f;

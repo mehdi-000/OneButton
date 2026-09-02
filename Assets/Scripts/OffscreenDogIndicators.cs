@@ -65,6 +65,8 @@ public class OffscreenDogIndicators : MonoBehaviour
     readonly Dictionary<PlayerController, Marker> _markers = new();
     readonly Dictionary<PlayerController, RenderTexture> _closeViews = new();
     readonly List<Marker> _visible = new();
+    readonly List<PlayerController> _slotOrder = new();
+    readonly Dictionary<PlayerController, int> _slots = new();
     readonly List<PlayerController> _dogs = new();
     readonly List<Color> _tints = new();
 
@@ -149,6 +151,16 @@ public class OffscreenDogIndicators : MonoBehaviour
         foreach (var kv in _markers)
             if (kv.Key == null || kv.Key.HasFallen || !_dogs.Contains(kv.Key))
                 Hide(kv.Value);
+
+        // FIXED slots, ordered by lane: the leftmost dog owns the leftmost
+        // marker slot, and that is where its marker always lives. Markers that
+        // chased their dog's live x and then shoved each other apart were in
+        // constant, abrupt motion; a marker with a home is glanceable.
+        _slotOrder.Clear();
+        _slotOrder.AddRange(_dogs);
+        _slotOrder.Sort((a, b) => a.PlayerRoot.position.x.CompareTo(b.PlayerRoot.position.x));
+        _slots.Clear();
+        for (int i = 0; i < _slotOrder.Count; i++) _slots[_slotOrder[i]] = i;
     }
 
     PlayerController ResolvePrimary()
@@ -218,7 +230,11 @@ public class OffscreenDogIndicators : MonoBehaviour
         m.ScreenY = above ? screenH - (edgeMarginPixels + topInsetFraction * screenH) : edgeMarginPixels;
         m.Root.RemoveFromClassList("hidden");
 
-        float targetX = Mathf.Clamp(sp.x, edgeMarginPixels, Screen.width - edgeMarginPixels);
+        int slot; int slotCount = Mathf.Max(1, _dogs.Count);
+        if (!_slots.TryGetValue(dog, out slot)) slot = 0;
+        float targetX = Mathf.Clamp(
+            Screen.width * ((slot + 0.5f) / slotCount),
+            edgeMarginPixels, Screen.width - edgeMarginPixels);
         float topInset = edgeMarginPixels + topInsetFraction * screenH;
         float yPx = above ? screenH - topInset : edgeMarginPixels;
 
@@ -298,34 +314,12 @@ public class OffscreenDogIndicators : MonoBehaviour
         // spread among themselves (this must also run for a single marker).
         DodgeLensBubbles(panelW);
 
-        if (_visible.Count < 2)
-        {
-            for (int i = 0; i < _visible.Count; i++)
-                _visible[i].Root.style.left = Mathf.Clamp(
-                    _visible[i].X, markerSeparation * 0.5f, panelW - markerSeparation * 0.5f);
-            return;
-        }
-
-        _visible.Sort((a, b) => a.X.CompareTo(b.X));
-
-        // Left to right, then back again, so the spread stays inside the panel
-        // instead of pushing the last marker off the edge.
-        var laid = new float[_visible.Count];
-        for (int i = 0; i < _visible.Count; i++) laid[i] = _visible[i].X;
-
-        for (int i = 1; i < laid.Length; i++)
-            laid[i] = Mathf.Max(laid[i], laid[i - 1] + markerSeparation);
-
-        float rightLimit = panelW - markerSeparation * 0.5f;
-        if (laid[laid.Length - 1] > rightLimit)
-        {
-            laid[laid.Length - 1] = rightLimit;
-            for (int i = laid.Length - 2; i >= 0; i--)
-                laid[i] = Mathf.Min(laid[i], laid[i + 1] - markerSeparation);
-        }
-
+        // The fixed lane slots are already evenly spread — no mutual shoving
+        // needed any more. Only the lens dodge remains, for the rare moment a
+        // bubble drifts into a marker's home.
         for (int i = 0; i < _visible.Count; i++)
-            _visible[i].Root.style.left = Mathf.Max(markerSeparation * 0.5f, laid[i]);
+            _visible[i].Root.style.left = Mathf.Clamp(
+                _visible[i].X, markerSeparation * 0.5f, panelW - markerSeparation * 0.5f);
     }
 
     void DodgeLensBubbles(float panelW)

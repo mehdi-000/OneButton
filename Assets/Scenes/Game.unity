@@ -2830,7 +2830,7 @@ MonoBehaviour:
   fuseSpeed: 2.6
   rimWidthPerRadius: 0.035
   fuseAt: 0.15
-  fuseOverSeconds: 0.75
+  fuseOverSeconds: 0.55
   fusedScale: 1.41
   splitBandOrtho: 1.35
 --- !u!4 &1690332936
