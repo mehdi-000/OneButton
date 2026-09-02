@@ -1608,6 +1608,7 @@ MonoBehaviour:
   packPeakDecay: 0.28
   maxOrthoSize: 420
   travelDogHeadroomFraction: 0.5
+  landingVisibleFraction: 0.35
   expandSpeed: 1.5
   contractSpeed: 0.55
   positionSmoothSpeed: 4.5
@@ -2662,6 +2663,8 @@ MonoBehaviour:
   mainCamera: {fileID: 0}
   edgeMarginPixels: 26
   markerSeparation: 118
+  slotSpacingFraction: 0.14
+  lensDodgePixels: 26
   topInsetFraction: 0.045
   showBeyondPixels: 55
   hideWithinPixels: 15
