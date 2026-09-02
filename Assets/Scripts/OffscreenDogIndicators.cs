@@ -50,6 +50,7 @@ public class OffscreenDogIndicators : MonoBehaviour
         public bool Shown;
         public bool Placed;      // has a smoothed position to interpolate from
         public float X;
+        public float ScreenY;
     }
 
     /// <summary>
@@ -214,6 +215,7 @@ public class OffscreenDogIndicators : MonoBehaviour
 
         bool above = sp.y > screenH;
         m.Shown = true;
+        m.ScreenY = above ? screenH - (edgeMarginPixels + topInsetFraction * screenH) : edgeMarginPixels;
         m.Root.RemoveFromClassList("hidden");
 
         float targetX = Mathf.Clamp(sp.x, edgeMarginPixels, Screen.width - edgeMarginPixels);
@@ -287,10 +289,20 @@ public class OffscreenDogIndicators : MonoBehaviour
     {
         float panelW = _root.worldBound.width;
 
-        if (_visible.Count < 2 || panelW <= 1f)
+        if (_visible.Count == 0 || panelW <= 1f)
+            return;
+
+        // A marker that lands on a visible lens bubble reads as part of the
+        // bubble — arrow inside the glass, icon half-buried. Push it sideways
+        // out of any bubble that reaches into its strip, BEFORE the markers
+        // spread among themselves (this must also run for a single marker).
+        DodgeLensBubbles(panelW);
+
+        if (_visible.Count < 2)
         {
             for (int i = 0; i < _visible.Count; i++)
-                _visible[i].Root.style.left = _visible[i].X;
+                _visible[i].Root.style.left = Mathf.Clamp(
+                    _visible[i].X, markerSeparation * 0.5f, panelW - markerSeparation * 0.5f);
             return;
         }
 
@@ -314,5 +326,43 @@ public class OffscreenDogIndicators : MonoBehaviour
 
         for (int i = 0; i < _visible.Count; i++)
             _visible[i].Root.style.left = Mathf.Max(markerSeparation * 0.5f, laid[i]);
+    }
+
+    void DodgeLensBubbles(float panelW)
+    {
+        if (mainCamera == null) return;
+
+        float pxPerWorld = mainCamera.pixelHeight / Mathf.Max(0.01f, mainCamera.orthographicSize * 2f);
+        float panelPerScreen = panelW / Mathf.Max(1f, Screen.width);
+        float halfMarker = markerSeparation * 0.5f;
+
+        for (int li = 0; li < MagnifiyingLens.All.Count; li++)
+        {
+            var lens = MagnifiyingLens.All[li];
+            if (lens == null || !lens.IsMinimapVisible) continue;
+            if (!lens.TryGetBubble(out Vector2 c, out float r)) continue;
+
+            Vector3 sp = mainCamera.WorldToScreenPoint(c);
+            if (sp.z < 0f) continue;
+            float rPx = r * pxPerWorld;
+
+            float cPanel = sp.x * panelPerScreen;
+            float rPanel = rPx * panelPerScreen;
+
+            for (int i = 0; i < _visible.Count; i++)
+            {
+                var m = _visible[i];
+                if (Mathf.Abs(sp.y - m.ScreenY) > rPx + 80f) continue;   // bubble misses the strip
+
+                float clearance = rPanel + halfMarker;
+                float d = m.X - cPanel;
+                if (Mathf.Abs(d) >= clearance) continue;
+
+                // Out to the nearer side; dead-centre goes toward panel middle.
+                float side = Mathf.Abs(d) > 1f ? Mathf.Sign(d)
+                    : (cPanel < panelW * 0.5f ? 1f : -1f);
+                m.X = Mathf.Clamp(cPanel + side * clearance, halfMarker, panelW - halfMarker);
+            }
+        }
     }
 }
