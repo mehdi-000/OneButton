@@ -242,6 +242,22 @@ public class LensLayoutDirector : MonoBehaviour
         for (int i = 0; i < _lenses.Count; i++)
             if (_lenses[i] != null) _lenses[i].ClearLayout();
 
+        // A lens that just dropped OUT of the layout (its dog fell, the run
+        // ended) never reaches the per-group cleanup below — a merge that was
+        // live at that moment would leave its camera banded and its clocks
+        // wound forever, and the NEXT run would start on composite leftovers.
+        for (int i = 0; i < _lenses.Count; i++)
+        {
+            var l = _lenses[i];
+            if (l == null || _active.Contains(l)) continue;
+            if (l.FuseProgress > 0f || l.MergeBlend > 0f || l.FuseLatched)
+            {
+                l.ReleaseLayout();
+                l.MergeBlend = 0f;
+                l.MergeGroupStamp = -1;
+            }
+        }
+
         RefreshCameraMap();
         Fuse();
     }
@@ -373,25 +389,35 @@ public class LensLayoutDirector : MonoBehaviour
             // choreography exists to prevent: a member stays hidden (its dog
             // stays visible in the fused bubble's band) until its bubble has
             // genuinely cleared the host's.
+            // Greedy, host first: a member stays visible only while its bubble
+            // clears every ALREADY-visible member — not just the host. Two
+            // spare bubbles easing to opposite press positions can cross each
+            // other, and that overlap is the one thing this exists to prevent.
             _folded.Clear();
             bool anyFolded = false;
+            for (int k = 0; k < _group.Count; k++) _folded.Add(false);
             for (int k = 0; k < _group.Count; k++)
             {
                 int idx = _group[k];
                 var lens = _active[idx];
+                if (!together || idx == host || lens.FuseProgress <= 0f) continue;
+
+                float squashT = Mathf.Clamp01(lens.FuseProgress / ImpactAt);
+                float half = lens.BubbleBaseWorldRadius * Mathf.Lerp(1f, SquashAlong, squashT);
                 bool folded = false;
-                if (together && idx != host && lens.FuseProgress > 0f)
+                for (int j = 0; j < _group.Count && !folded; j++)
                 {
-                    var hostLens = _active[host];
-                    float squashT = Mathf.Clamp01(lens.FuseProgress / ImpactAt);
-                    float hostT = Mathf.Clamp01(hostLens.FuseProgress / ImpactAt);
-                    float req =
-                        (hostLens.BubbleBaseWorldRadius * Mathf.Lerp(1f, SquashAlong, hostT) +
-                         lens.BubbleBaseWorldRadius * Mathf.Lerp(1f, SquashAlong, squashT)) * PressFraction;
-                    Vector2 gap = lens.transform.position - hostLens.transform.position;
+                    if (j == k || _folded[j]) continue;
+                    int jdx = _group[j];
+                    if (jdx != host && _active[jdx].FuseProgress > 0f && j > k) continue; // only vs already-decided + host
+                    var other = _active[jdx];
+                    float otherT = Mathf.Clamp01(other.FuseProgress / ImpactAt);
+                    float req = (half + other.BubbleBaseWorldRadius * Mathf.Lerp(1f, SquashAlong, otherT))
+                                * PressFraction;
+                    Vector2 gap = lens.transform.position - other.transform.position;
                     folded = gap.magnitude < req * 0.8f;
                 }
-                _folded.Add(folded);
+                _folded[k] = folded;
                 anyFolded |= folded;
             }
 
@@ -419,9 +445,15 @@ public class LensLayoutDirector : MonoBehaviour
             {
                 var l = _active[_group[k]];
                 float dx = l.DogStableCentre.x - centre.x;
-                // Dead centre: alternate by band so a vertical stack of dogs
-                // still splits its counters across both sides.
-                float side = Mathf.Abs(dx) > 0.05f ? Mathf.Sign(dx) : (k % 2 == 0 ? -1f : 1f);
+                // Sticky side: a dog hovering exactly over the centre line
+                // would flip its counter left/right every frame, and the
+                // smoothed counter then parks ON the bubble between the two.
+                // The side only changes once the dog is CLEARLY on the other
+                // side; dead-centre newcomers alternate by band.
+                float prev = l.CurrentBadgeSide;
+                float side = Mathf.Abs(dx) > l.BubbleBaseWorldRadius * 0.15f
+                    ? Mathf.Sign(dx)
+                    : (prev != 0f ? prev : (k % 2 == 0 ? -1f : 1f));
                 _badgeSides.Add(side);
                 _badgeSlots.Add(side < 0f ? leftCount++ : rightCount++);
             }
@@ -435,6 +467,7 @@ public class LensLayoutDirector : MonoBehaviour
                 {
                     lens.ClearSplitView();
                     lens.ClearFusedBadgeAnchor();
+                    lens.HostsLiveComposite = false;
                     continue;   // alone and settled: hands off entirely
                 }
 
@@ -503,6 +536,7 @@ public class LensLayoutDirector : MonoBehaviour
                 // camera renders its own dog into its band of the shared
                 // texture and the fused bubble displays it — each dog moves
                 // seamlessly between its own glass and the shared one.
+                lens.HostsLiveComposite = bandNow && isHost;
                 if (bandNow)
                 {
                     var band = new Rect(0f, k / (float)_group.Count, 1f, 1f / _group.Count);

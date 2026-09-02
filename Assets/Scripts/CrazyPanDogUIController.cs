@@ -160,6 +160,8 @@ public class CrazyPanDogUIController : MonoBehaviour
     Coroutine _spawnSpectacle;
 
     float _liveCounterArcU;
+    Vector3 _liveCounterSmoothedPos;
+    bool _liveCounterPosInit;
     float _liveCounterLaunchVy;
     float _liveCounterPrevVy;
     float _liveCounterApexHeight;
@@ -2536,6 +2538,14 @@ public class CrazyPanDogUIController : MonoBehaviour
         // bubble instead, at the height of this dog's band.
         pos = DockAtFusedBubble(playerController, c.x, pos);
 
+        // Smoothed: the anchor JUMPS when a fusion starts or ends (orbit and
+        // dock are different places), and a counter that teleports reads as a
+        // glitch. Everything else about it stays exact.
+        if (!_liveCounterPosInit) { _liveCounterSmoothedPos = pos; _liveCounterPosInit = true; }
+        _liveCounterSmoothedPos = Vector3.Lerp(
+            _liveCounterSmoothedPos, pos, 1f - Mathf.Exp(-10f * Time.deltaTime));
+        pos = _liveCounterSmoothedPos;
+
         _worldFlipComboTransform.position = pos;
         _worldFlipComboTransform.rotation = Quaternion.identity;
 
@@ -2556,11 +2566,14 @@ public class CrazyPanDogUIController : MonoBehaviour
                 out Vector2 fc, out float fr, out float side, out int slot, out int slots))
             return fallback;
 
-        // Spread wide enough that two counters sharing a side never touch —
-        // their auras are fat — and pushed out far enough to clear the rim.
+        // Spacing in units of the BASE bubble radius, not the fused one: the
+        // counters keep their screen size no matter how big the fused bubble
+        // grows, so spacing that scaled with the fused radius left them
+        // overlapping beside a small bubble and scattered beside a big one.
+        float r0 = lens.BubbleBaseWorldRadius;
         return new Vector3(
-            fc.x + side * fr * 1.45f,
-            fc.y + fr * (((slot + 0.5f) / slots) * 2f - 1f) * 1.05f,
+            fc.x + side * (fr + r0 * 0.95f),
+            fc.y + (slot - (slots - 1) * 0.5f) * r0 * 1.35f,
             fallback.z);
     }
 
@@ -2649,6 +2662,8 @@ public class CrazyPanDogUIController : MonoBehaviour
 
         /// <summary>Smoothed progress (0..1) along the jump arc.</summary>
         public float ArcU;
+        public Vector3 SmoothedPos;
+        public bool PosInit;
         public float LaunchVy;
         public float PrevVy;
         public float ApexHeight;
@@ -2811,6 +2826,12 @@ public class CrazyPanDogUIController : MonoBehaviour
 
         // Docked beside the fused bubble while this dog rides inside it.
         pos = DockAtFusedBubble(b.Dog, c.x, pos);
+
+        // Smoothed for the same reason as the primary counter: the dock/orbit
+        // handover must glide, not teleport.
+        if (!b.PosInit) { b.SmoothedPos = pos; b.PosInit = true; }
+        b.SmoothedPos = Vector3.Lerp(b.SmoothedPos, pos, 1f - Mathf.Exp(-10f * Time.deltaTime));
+        pos = b.SmoothedPos;
 
         b.Root.position = pos;
         b.Root.rotation = Quaternion.identity;

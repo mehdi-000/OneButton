@@ -289,6 +289,7 @@ public class MagnifiyingLens : MonoBehaviour
         FuseProgress = 0f;
         FuseLatched = false;
         DeepLatched = false;
+        HostsLiveComposite = false;
         ClearFusedBadgeAnchor();
         ApplyBorderFade(0f);
         ApplyOpacity(1f);
@@ -329,6 +330,14 @@ public class MagnifiyingLens : MonoBehaviour
     /// <summary>Whether the group was pressed DEEP enough to fully merge last frame.</summary>
     public bool DeepLatched { get; set; }
 
+    /// <summary>
+    /// Set by the director while this lens is the visible bubble of a fused
+    /// group. Its OWN dog leaving the frame must not hide it then — the other
+    /// dogs it displays are still on screen, and hiding the host would leave
+    /// them with no lens at all.
+    /// </summary>
+    public bool HostsLiveComposite { get; set; }
+
     // ── fused badge anchor: where this dog's combo counter should sit while
     //    its dog is shown inside a fused bubble's band ─────────────────────
     Vector2 _badgeCentre;
@@ -350,6 +359,9 @@ public class MagnifiyingLens : MonoBehaviour
     }
 
     public void ClearFusedBadgeAnchor() => _badgeBand = -1;
+
+    /// <summary>The docked side currently in use, or 0 while not docked.</summary>
+    public float CurrentBadgeSide => _badgeBand >= 0 ? _badgeSide : 0f;
 
     /// <summary>
     /// While this dog is displayed inside a fused bubble, its combo counter
@@ -771,7 +783,7 @@ public class MagnifiyingLens : MonoBehaviour
         if (show && !GameplayEventBus.PartnersActive)
             show = GameplayEventBus.PeakHeightAbovePlaySurface >= soloAppearHeightMeters;
 
-        if (show && OffscreenDogIndicators.IsMarked(RegistryDog()))
+        if (show && !HostsLiveComposite && OffscreenDogIndicators.IsMarked(RegistryDog()))
             show = false;
 
         // Set while the group is fused into one bubble that is not this one —
