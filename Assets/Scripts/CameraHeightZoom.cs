@@ -48,6 +48,9 @@ public class CameraHeightZoom : MonoBehaviour
     [Tooltip("Where the dog about to land sits in a TRAVELLING frame, as the fraction of frame height kept above it. 0.5 centres it. The zoom-phase headroom is a small fixed distance, which at the cap would leave the dog pinned to the very top edge with nothing above it.")]
     [Range(0.15f, 0.85f)]
     [SerializeField] float travelDogHeadroomFraction = 0.5f;
+    [Tooltip("While travelling, the dog about to land is kept at least this fraction of the frame height above the bottom edge — the camera rides down with it rather than losing it out of the bottom.")]
+    [Range(0.05f, 0.6f)]
+    [SerializeField] float landingVisibleFraction = 0.35f;
 
     [Header("Smoothing")]
     [Tooltip("How fast the frame opens up. It must not lose an incoming dog.")]
@@ -180,14 +183,22 @@ public class CameraHeightZoom : MonoBehaviour
         float travelHeadroom = Mathf.Lerp(
             landingDogHeadroom, travelDogHeadroomFraction * 2f * maxOrthoSize, capApproach);
 
-        // Past the zoom cap the frame follows the TOP of the pack, not the dog
-        // about to land: anchored on the landing dog it plunged back down with
-        // every single bounce and sprang up again — a yo-yo on every jump.
-        // Tracking the pack's highest dog, the view simply scrolls up while
-        // the pack climbs and back down as it sinks; whoever drops out of the
-        // bottom of the frame is carried by their edge marker.
-        float travelAnchor = _zoomLatched ? highestY : landingDogY;
-        float rise = Mathf.Max(0f, (travelAnchor + travelHeadroom) - (bottom + 2f * maxOrthoSize));
+        // Past the zoom cap the frame follows the TOP of the pack — no yo-yo
+        // per bounce — but the dog about to land is a HARD constraint, not a
+        // suggestion: the one thing the player must always see is the dog they
+        // are about to catch. It caps the rise so it stays comfortably inside
+        // the lower part of the frame, rides the camera down as it falls (all
+        // the way to the full pan view at touchdown), and on the way back up
+        // the camera can climb only as fast as the rising dog releases the
+        // cap. Anchored purely to the pack top, a run was lost to a landing
+        // that was never on screen.
+        float rise = Mathf.Max(0f, (landingDogY + travelHeadroom) - (bottom + 2f * maxOrthoSize));
+        if (_zoomLatched)
+        {
+            float packRise = Mathf.Max(0f, (highestY + travelHeadroom) - (bottom + 2f * maxOrthoSize));
+            float landerCap = landingDogY - bottom - landingVisibleFraction * 2f * maxOrthoSize;
+            rise = Mathf.Max(0f, Mathf.Min(packRise, landerCap));
+        }
 
         // x and z are held at their shake-free base, never read back from the
         // live offset — that read is what let shake displacement accumulate.
