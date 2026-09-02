@@ -2661,7 +2661,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::OffscreenDogIndicators
   mainCamera: {fileID: 0}
   edgeMarginPixels: 26
-  markerSeparation: 70
+  markerSeparation: 118
   topInsetFraction: 0.16
   showBeyondPixels: 55
   hideWithinPixels: 15

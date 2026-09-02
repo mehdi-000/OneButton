@@ -445,6 +445,17 @@ public class LensLayoutDirector : MonoBehaviour
             Vector2 hostBubbleC = default;
             float hostBubbleR = 0f;
             bool hostBubbleOk = bandNow && _active[host].TryGetBubble(out hostBubbleC, out hostBubbleR);
+
+            // One sky colour for every band of the fused bubble. Bands painted
+            // by their own dogs' altitudes differ just enough that the border
+            // between them reads as a drawn line.
+            Color bandSky = Color.clear;
+            bool bandSkyOk = false;
+            if (bandNow && InfiniteSkyBackdrop.Instance != null)
+            {
+                bandSky = InfiniteSkyBackdrop.Instance.SkyColorAtWorldY(_active[host].DogStableCentre.y);
+                bandSkyOk = true;
+            }
             _badgeSides.Clear();
             _badgeSlots.Clear();
             int leftCount = 0, rightCount = 0;
@@ -548,6 +559,7 @@ public class LensLayoutDirector : MonoBehaviour
                 {
                     var band = new Rect(0f, k / (float)_group.Count, 1f, 1f / _group.Count);
                     lens.SetSplitView(shared, band, splitBandOrtho);
+                    if (bandSkyOk) lens.SetCloseCamBackground(bandSky);
                     if (isHost) lens.SetDisplayTexture(shared);
                     if (hostBubbleOk)
                         lens.SetFusedBadgeAnchor(

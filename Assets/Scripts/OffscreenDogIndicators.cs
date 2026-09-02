@@ -17,7 +17,7 @@ public class OffscreenDogIndicators : MonoBehaviour
     [SerializeField] Camera mainCamera;
     [SerializeField] float edgeMarginPixels = 26f;
     [Tooltip("Minimum horizontal gap between two markers, in panel units.")]
-    [SerializeField] float markerSeparation = 70f;
+    [SerializeField] float markerSeparation = 118f;
     [Tooltip("Fraction of screen height kept clear at the top, so markers hang below the score HUD instead of colliding with it.")]
     [Range(0f, 0.4f)]
     [SerializeField] float topInsetFraction = 0.16f;

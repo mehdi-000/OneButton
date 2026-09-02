@@ -93,6 +93,24 @@ public class InfiniteSkyBackdrop : MonoBehaviour
     float _closeCamRescanAt;
     Transform _playSurface;
 
+    public static InfiniteSkyBackdrop Instance { get; private set; }
+
+    void OnEnable() { Instance = this; }
+    void OnDisable() { if (Instance == this) Instance = null; }
+
+    /// <summary>
+    /// Sky colour at a world height — the lens director paints every band of a
+    /// fused bubble with ONE colour (the host's), because bands coloured by
+    /// their own dogs' altitudes differ just enough to draw a line between
+    /// them.
+    /// </summary>
+    public Color SkyColorAtWorldY(float worldY)
+    {
+        float altitude = _playSurface != null ? worldY - _playSurface.position.y : worldY;
+        GetZoneColors(altitude, out Color top, out Color bottom);
+        return Color.Lerp(bottom, top, 0.5f);
+    }
+
     void LateUpdate()
     {
         if (_quad == null || targetCamera == null || !targetCamera.orthographic) return;
@@ -141,6 +159,9 @@ public class InfiniteSkyBackdrop : MonoBehaviour
         {
             var cam = _closeCams[i];
             if (cam == null) continue;
+            // Banded cameras (rect height < 1) belong to a fused group; the
+            // lens director paints those with one shared colour.
+            if (cam.rect.height < 0.999f) continue;
             float camAltitude = _playSurface != null
                 ? cam.transform.position.y - _playSurface.position.y
                 : altitude;

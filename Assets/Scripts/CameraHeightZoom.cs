@@ -180,7 +180,14 @@ public class CameraHeightZoom : MonoBehaviour
         float travelHeadroom = Mathf.Lerp(
             landingDogHeadroom, travelDogHeadroomFraction * 2f * maxOrthoSize, capApproach);
 
-        float rise = Mathf.Max(0f, (landingDogY + travelHeadroom) - (bottom + 2f * maxOrthoSize));
+        // Past the zoom cap the frame follows the TOP of the pack, not the dog
+        // about to land: anchored on the landing dog it plunged back down with
+        // every single bounce and sprang up again — a yo-yo on every jump.
+        // Tracking the pack's highest dog, the view simply scrolls up while
+        // the pack climbs and back down as it sinks; whoever drops out of the
+        // bottom of the frame is carried by their edge marker.
+        float travelAnchor = _zoomLatched ? highestY : landingDogY;
+        float rise = Mathf.Max(0f, (travelAnchor + travelHeadroom) - (bottom + 2f * maxOrthoSize));
 
         // x and z are held at their shake-free base, never read back from the
         // live offset — that read is what let shake displacement accumulate.

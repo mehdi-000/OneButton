@@ -231,6 +231,12 @@ public class MagnifiyingLens : MonoBehaviour
         cam.cullingMask = 1 << PlayerController.DogRenderLayer;
     }
 
+    /// <summary>Paint this lens's camera background (used for uniform fused bands).</summary>
+    public void SetCloseCamBackground(Color c)
+    {
+        if (_closeUpCam != null) _closeUpCam.backgroundColor = c;
+    }
+
     public void ClearSplitView()
     {
         RestoreDisplayTexture();
