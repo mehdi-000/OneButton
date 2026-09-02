@@ -20,12 +20,12 @@ public class OffscreenDogIndicators : MonoBehaviour
     [SerializeField] float markerSeparation = 118f;
     [Tooltip("Horizontal distance between marker slots, as a fraction of the screen width. The slots form a tight centred block in lane order.")]
     [Range(0.1f, 0.3f)]
-    [SerializeField] float slotSpacingFraction = 0.2f;
+    [SerializeField] float slotSpacingFraction = 0.14f;
     [Tooltip("How far a marker glides toward the screen edge while a lens bubble sits on its slot — vertical, eased, no sideways jumping.")]
     [SerializeField] float lensDodgePixels = 26f;
     [Tooltip("Fraction of screen height kept clear at the top, so markers hang below the score HUD instead of colliding with it.")]
     [Range(0f, 0.4f)]
-    [SerializeField] float topInsetFraction = 0.16f;
+    [SerializeField] float topInsetFraction = 0.045f;
 
     [Header("Steadiness")]
     [Tooltip("A dog must be this many pixels outside the view before its marker appears. Screen pixels, not metres: at a wide zoom four metres is a sliver and at a tight zoom it is a sixth of the screen, so a world-space threshold behaves differently at every zoom level.")]

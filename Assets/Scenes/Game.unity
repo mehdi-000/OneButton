@@ -2662,7 +2662,7 @@ MonoBehaviour:
   mainCamera: {fileID: 0}
   edgeMarginPixels: 26
   markerSeparation: 118
-  topInsetFraction: 0.16
+  topInsetFraction: 0.045
   showBeyondPixels: 55
   hideWithinPixels: 15
   horizontalFollowSpeed: 9
