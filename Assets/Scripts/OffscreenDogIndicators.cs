@@ -18,6 +18,11 @@ public class OffscreenDogIndicators : MonoBehaviour
     [SerializeField] float edgeMarginPixels = 26f;
     [Tooltip("Minimum horizontal gap between two markers, in panel units.")]
     [SerializeField] float markerSeparation = 118f;
+    [Tooltip("Horizontal distance between marker slots, as a fraction of the screen width. The slots form a tight centred block in lane order.")]
+    [Range(0.1f, 0.3f)]
+    [SerializeField] float slotSpacingFraction = 0.2f;
+    [Tooltip("How far a marker glides toward the screen edge while a lens bubble sits on its slot — vertical, eased, no sideways jumping.")]
+    [SerializeField] float lensDodgePixels = 26f;
     [Tooltip("Fraction of screen height kept clear at the top, so markers hang below the score HUD instead of colliding with it.")]
     [Range(0f, 0.4f)]
     [SerializeField] float topInsetFraction = 0.16f;
@@ -51,6 +56,9 @@ public class OffscreenDogIndicators : MonoBehaviour
         public bool Placed;      // has a smoothed position to interpolate from
         public float X;
         public float ScreenY;
+        public float BaseTop;
+        public bool Above;
+        public float Dodge;
     }
 
     /// <summary>
@@ -230,10 +238,13 @@ public class OffscreenDogIndicators : MonoBehaviour
         m.ScreenY = above ? screenH - (edgeMarginPixels + topInsetFraction * screenH) : edgeMarginPixels;
         m.Root.RemoveFromClassList("hidden");
 
+        // A tight block around the centre, not a full-width spread — the
+        // markers should read as one glanceable row.
         int slot; int slotCount = Mathf.Max(1, _dogs.Count);
         if (!_slots.TryGetValue(dog, out slot)) slot = 0;
+        float spacing = Screen.width * slotSpacingFraction;
         float targetX = Mathf.Clamp(
-            Screen.width * ((slot + 0.5f) / slotCount),
+            Screen.width * 0.5f + (slot - (slotCount - 1) * 0.5f) * spacing,
             edgeMarginPixels, Screen.width - edgeMarginPixels);
         float topInset = edgeMarginPixels + topInsetFraction * screenH;
         float yPx = above ? screenH - topInset : edgeMarginPixels;
@@ -246,7 +257,8 @@ public class OffscreenDogIndicators : MonoBehaviour
         else m.X = Mathf.Lerp(m.X, panelPos.x,
             1f - Mathf.Exp(-horizontalFollowSpeed * Time.deltaTime));
 
-        m.Root.style.top = panelPos.y;
+        m.BaseTop = panelPos.y;
+        m.Above = above;
         m.Root.style.translate = new Translate(
             Length.Percent(-50f), Length.Percent(above ? 0f : -100f));
         m.Root.EnableInClassList("dog-marker--below", !above);
@@ -308,55 +320,52 @@ public class OffscreenDogIndicators : MonoBehaviour
         if (_visible.Count == 0 || panelW <= 1f)
             return;
 
-        // A marker that lands on a visible lens bubble reads as part of the
-        // bubble — arrow inside the glass, icon half-buried. Push it sideways
-        // out of any bubble that reaches into its strip, BEFORE the markers
-        // spread among themselves (this must also run for a single marker).
-        DodgeLensBubbles(panelW);
+        // The fixed lane slots never move sideways. When a lens bubble sits on
+        // a slot, that marker glides a few pixels toward the screen edge and
+        // back — vertical, eased, behind the glass. No sideways jumping.
+        VerticalLensDodge();
 
-        // The fixed lane slots are already evenly spread — no mutual shoving
-        // needed any more. Only the lens dodge remains, for the rare moment a
-        // bubble drifts into a marker's home.
         for (int i = 0; i < _visible.Count; i++)
-            _visible[i].Root.style.left = Mathf.Clamp(
-                _visible[i].X, markerSeparation * 0.5f, panelW - markerSeparation * 0.5f);
+        {
+            var m = _visible[i];
+            m.Root.style.left = Mathf.Clamp(
+                m.X, markerSeparation * 0.5f, panelW - markerSeparation * 0.5f);
+            m.Root.style.top = m.BaseTop + (m.Above ? -m.Dodge : m.Dodge);
+        }
     }
 
-    void DodgeLensBubbles(float panelW)
+    void VerticalLensDodge()
     {
         if (mainCamera == null) return;
 
+        float panelW = _root.worldBound.width;
         float pxPerWorld = mainCamera.pixelHeight / Mathf.Max(0.01f, mainCamera.orthographicSize * 2f);
         float panelPerScreen = panelW / Mathf.Max(1f, Screen.width);
         float halfMarker = markerSeparation * 0.5f;
 
-        for (int li = 0; li < MagnifiyingLens.All.Count; li++)
+        for (int i = 0; i < _visible.Count; i++)
         {
-            var lens = MagnifiyingLens.All[li];
-            if (lens == null || !lens.IsMinimapVisible) continue;
-            if (!lens.TryGetBubble(out Vector2 c, out float r)) continue;
+            var m = _visible[i];
+            float target = 0f;
 
-            Vector3 sp = mainCamera.WorldToScreenPoint(c);
-            if (sp.z < 0f) continue;
-            float rPx = r * pxPerWorld;
-
-            float cPanel = sp.x * panelPerScreen;
-            float rPanel = rPx * panelPerScreen;
-
-            for (int i = 0; i < _visible.Count; i++)
+            for (int li = 0; li < MagnifiyingLens.All.Count; li++)
             {
-                var m = _visible[i];
-                if (Mathf.Abs(sp.y - m.ScreenY) > rPx + 80f) continue;   // bubble misses the strip
+                var lens = MagnifiyingLens.All[li];
+                if (lens == null || !lens.IsMinimapVisible) continue;
+                if (!lens.TryGetBubble(out Vector2 c, out float r)) continue;
 
-                float clearance = rPanel + halfMarker;
-                float d = m.X - cPanel;
-                if (Mathf.Abs(d) >= clearance) continue;
+                Vector3 sp = mainCamera.WorldToScreenPoint(c);
+                if (sp.z < 0f) continue;
+                float rPx = r * pxPerWorld;
+                if (Mathf.Abs(sp.y - m.ScreenY) > rPx + 80f) continue;
+                if (Mathf.Abs(m.X - sp.x * panelPerScreen) > rPx * panelPerScreen + halfMarker) continue;
 
-                // Out to the nearer side; dead-centre goes toward panel middle.
-                float side = Mathf.Abs(d) > 1f ? Mathf.Sign(d)
-                    : (cPanel < panelW * 0.5f ? 1f : -1f);
-                m.X = Mathf.Clamp(cPanel + side * clearance, halfMarker, panelW - halfMarker);
+                target = lensDodgePixels;
+                break;
             }
+
+            m.Dodge = Mathf.Lerp(m.Dodge, target, 1f - Mathf.Exp(-8f * Time.deltaTime));
         }
     }
+
 }
