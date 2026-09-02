@@ -1,15 +1,29 @@
 using System.Collections;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.Serialization;
 using UnityEngine.UIElements;
 
+/// <summary>How a newly unlocked dog is announced.</summary>
+public enum PartnerIntroStyle
+{
+    /// <summary>The original centre-stage text slam.</summary>
+    Banner,
+    /// <summary>Smash-style: slow-mo, letterbox bars, silhouette meets headline.</summary>
+    Challenger,
+}
+
 [RequireComponent(typeof(UIDocument))]
 [DefaultExecutionOrder(100)]
 public class CrazyPanDogUIController : MonoBehaviour
 {
+#if UNITY_WEBGL && !UNITY_EDITOR
+    [DllImport("__Internal")] static extern System.IntPtr NamePrompt_Show(string message, string defaultValue);
+#endif
+
     [SerializeField] float introSeconds = 0.28f;
     [SerializeField] float holdSeconds = 0.42f;
     [SerializeField] float fadeOutSeconds = 0.22f;
@@ -27,6 +41,14 @@ public class CrazyPanDogUIController : MonoBehaviour
     [SerializeField] Vector3 liveCounterLensWorldOffset = new Vector3(2f, 5f, -2.8f);
     [SerializeField] float liveCounterLensOffsetBlendSeconds = 0.3f;
     [SerializeField] MagnifiyingLens magnifyingLens;
+    [Tooltip("On-screen growth of the combo bubble per unit of camera zoom-out (zoomRatio - 1). 0 keeps the old constant screen size. Keep small — this compounds over a whole run's zoom range, and zoom ratios reach ~30+ in a good run.")]
+    [SerializeField] float comboZoomScaleBoost = 0.015f;
+    [Tooltip("Cap on that growth — the bubble never gets more than this factor bigger on screen.")]
+    [SerializeField] float comboZoomScaleBoostMax = 1.25f;
+    [Tooltip("Base on-screen size of the combo bubble, as a scale factor per camera zoom unit. Screen size stays constant regardless of zoom or dog count.")]
+    [SerializeField] float comboScreenScale = 0.65f;
+    [Tooltip("Size of a partner dog's own combo bubble relative to the primary one — several counters on screen must not overload the frame.")]
+    [SerializeField, Range(0.3f, 1.2f)] float partnerComboScale = 1f;
 
     [Header("Flip Combo Constant Screen Size")]
     [FormerlySerializedAs("flipComboReferenceOrthoSize")]
@@ -34,6 +56,28 @@ public class CrazyPanDogUIController : MonoBehaviour
     [FormerlySerializedAs("flipComboWorldScale")]
     [SerializeField, Range(0.05f, 2f)] float overallSizeMultiplier = 0.35f;
     [SerializeField] CameraHeightZoom cameraHeightZoom;
+
+    [Header("Combo Counter Motion")]
+    [Tooltip("Distance from the dog to its counter, as a fraction of half screen height. This is a RADIUS: it never changes during a jump. Only the angle around the dog moves.")]
+    [SerializeField, Range(0.05f, 0.6f)] float comboOrbitRadiusFraction = 0.2f;
+    [Tooltip("Angle in degrees measured from straight DOWN. The counter holds here while the dog climbs and at its peak: near zero is directly under the dog, a small value nudges it to the dog's side.")]
+    [SerializeField, Range(0f, 90f)] float comboOrbitLowAngle = 22f;
+    [Tooltip("Angle in degrees at landing. 90 is level with the dog, above that swings it up: 135 puts the counter at the dog's upper right (or upper left) as it reaches the pan.")]
+    [SerializeField, Range(45f, 175f)] float comboOrbitHighAngle = 135f;
+    [Tooltip("Progress through the jump at which the counter starts travelling up the circle. Below this it stays parked under the dog, so the climb and the peak are calm and the whole sweep happens on the way down.")]
+    [SerializeField, Range(0f, 0.9f)] float comboOrbitSweepStart = 0.45f;
+    [Tooltip("How quickly the counter glides along the arc path. Low is floaty, high is glued.")]
+    [SerializeField] float comboTrailLerpSpeed = 8f;
+    [Tooltip("How far past screen centre the dog must be before its counter switches sides. Stops the bubble flipping back and forth around the middle.")]
+    [SerializeField, Range(0f, 0.4f)] float comboSideFlipHysteresis = 0.08f;
+
+    [Header("Partner Intro")]
+    [Tooltip("How a new dog joining the pack is announced. Banner is the original text slam; Challenger is the slow-mo letterbox reveal.")]
+    [SerializeField] PartnerIntroStyle partnerIntroStyle = PartnerIntroStyle.Challenger;
+    [Tooltip("Silhouette for the Challenger intro. Left empty, the primary dog's own sprite is used.")]
+    [SerializeField] Sprite partnerIntroSilhouette;
+    [Tooltip("Slow-motion factor during the Challenger intro. A hard freeze (0) reads as a hitch in a game that never stops moving, so this stays above zero.")]
+    [SerializeField, Range(0.05f, 1f)] float challengerTimeScale = 0.15f;
 
     const float FlipComboWorldPanelWidth = 600f;
     const float MagnifyingLensWorldPanelWidth = 300f;
@@ -83,6 +127,7 @@ public class CrazyPanDogUIController : MonoBehaviour
 
     // start screen
     VisualElement _startScreen;
+    VisualElement _titleWrap;
     VisualElement _startBottomBar;
     Label _playPrompt;
     Button _btnProfile;
@@ -95,6 +140,44 @@ public class CrazyPanDogUIController : MonoBehaviour
     VisualElement _leaderboardOverlay;
     Slider _sliderSound;
     TextField _inputPlayerName;
+    TouchScreenKeyboard _nameKeyboard;
+    int _maxDogsThisRun = 1;
+    float _lastFailAngle = float.NaN;   // angle of the dog that actually crashed
+    Label _scoreSubLabel;
+    VisualElement _scoreWrap;
+    VisualElement _liveBar;
+    Label _comboDogsChip;
+    VisualElement _liveStack;
+    readonly System.Collections.Generic.List<VisualElement> _ringDots = new();
+    MultiPlayerJuggleController _juggle;
+    bool _bubbleTallyActive;
+    VisualElement _comboPanel, _comboPanelRows;
+    Label _comboPanelTotal, _comboPanelMult;
+    readonly System.Collections.Generic.List<VisualElement> _comboPanelRowEls = new();
+    Label _partnerBanner;
+    VisualElement _screenFlash;
+    UIConfetti _uiConfetti;
+    Coroutine _spawnSpectacle;
+
+    float _liveCounterArcU;
+    float _liveCounterLaunchVy;
+    float _liveCounterPrevVy;
+    float _liveCounterApexHeight;
+    float _liveCounterBurstHoldUntil;
+    bool _liveCounterWasHeld;
+    float _liveCounterSide = 1f;
+
+    VisualElement _partnerIntro;
+    VisualElement _introBarTop;
+    VisualElement _introBarBottom;
+    VisualElement _introSilhouette;
+    VisualElement _introShockwave;
+    VisualElement[] _introStreaks;
+    Label _introHeadline;
+
+    // True only while a Challenger intro is holding the slow-mo. Game-over
+    // clears it so the intro cannot undo the end-screen's own freeze.
+    bool _introTimeScaleOwned;
     Button _btnOptionsClose;
     Button _btnLeaderboardClose;
     VisualElement _leaderboardList;
@@ -128,6 +211,8 @@ public class CrazyPanDogUIController : MonoBehaviour
     Label _liveMilestoneLabel;
     VisualElement _altitudeWrap;
     Label _altitudeLabel;
+    Label _altitudePeakLabel;
+    float _runPeakHeight;
     Label _scoreLabel;
     VisualElement _minimapChrome;
     Image _minimapCloseView;
@@ -146,6 +231,7 @@ public class CrazyPanDogUIController : MonoBehaviour
     bool _gameOverOpen;
     bool _minimapVisible;
     bool _startScreenTouchHeld;
+    int _overlayClosedFrame = -10;
 
     // finite-mode end UI
     VisualElement _gameEndOverlay;
@@ -232,6 +318,7 @@ public class CrazyPanDogUIController : MonoBehaviour
 
     void Awake()
     {
+        _baseFixedDelta = Time.fixedDeltaTime;
         _ui = GetComponent<UIDocument>();
         EnsureWorldFlipComboUi();
         if (useFiniteEndMode)
@@ -264,6 +351,7 @@ public class CrazyPanDogUIController : MonoBehaviour
         GameplayEventBus.PerfectLanding -= OnPerfectLandingForRun;
 
         UnbindButtons();
+        ReleaseIntroTimeScale();
         InputBlocked = false;
         if (_instance == this) _instance = null;
     }
@@ -279,6 +367,9 @@ public class CrazyPanDogUIController : MonoBehaviour
 
     void Update()
     {
+        PollNativeNameKeyboard();
+        UpdateComboPanel();
+
         bool spacePressed = Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame;
         var pointer = UnityEngine.InputSystem.Pointer.current; // disambiguate from System.Reflection.Pointer
         bool tapped = pointer != null && pointer.press.wasPressedThisFrame;
@@ -323,6 +414,137 @@ public class CrazyPanDogUIController : MonoBehaviour
         UpdateAltitude();
         UpdateLiveCounterPlacement();
         MaintainFlipComboScreenSize();
+        SyncPartnerComboBubbles();
+        UpdateTitleFade();
+    }
+
+    /// <summary>
+    /// Raw progress (0..1) through the dog's current jump: 0 at the bounce,
+    /// ½ at the apex, 1 back at the pan.
+    ///
+    /// The falling half is measured by HEIGHT, not velocity. A purely
+    /// velocity-based reading only reaches 1 when the dog falls as fast as it
+    /// launched — with several dogs their arcs drift apart and one routinely
+    /// lands from lower than it left, so its counter stalled halfway round the
+    /// circle. Height always runs out at the pan, whatever the speeds did.
+    /// </summary>
+    static float ComboArcTarget(
+        PlayerController dog, Rigidbody2D rb,
+        ref float launchVy, ref float prevVy, ref float apexHeight)
+    {
+        if (rb == null || dog == null) return 1f;
+
+        float vy = rb.linearVelocity.y;
+        float height = Mathf.Max(0f, dog.HeightAbovePlaySurface);
+
+        if (prevVy <= 0f && vy > 0f)          // bounce: a new arc begins
+        {
+            launchVy = vy;
+            apexHeight = 0f;
+        }
+        else if (vy > launchVy) launchVy = vy;
+
+        if (prevVy > 0f && vy <= 0f)          // apex: remember how high it got
+            apexHeight = height;
+
+        prevVy = vy;
+
+        if (vy > 0f)
+            return launchVy > 0.5f ? 0.5f * Mathf.Clamp01(1f - vy / launchVy) : 0f;
+
+        if (apexHeight <= 0.01f) apexHeight = Mathf.Max(height, 0.01f);
+        return 0.5f + 0.5f * Mathf.Clamp01(1f - height / apexHeight);
+    }
+
+    /// <summary>
+    /// Smoothed progress. While the bubble is bursting its progress is pinned
+    /// at 1 — the burst is a landing celebration and must play where the
+    /// counter LANDED (upper side), not wherever the next bounce has already
+    /// dragged it. The frame the hold ends, progress snaps to live rather than
+    /// gliding back down.
+    /// </summary>
+    float ComboArcProgress(
+        PlayerController dog, Rigidbody2D rb,
+        ref float launchVy, ref float prevVy, ref float apexHeight,
+        float current, float burstHoldUntil, ref bool wasHeld)
+    {
+        float target = ComboArcTarget(dog, rb, ref launchVy, ref prevVy, ref apexHeight);
+
+        if (Time.unscaledTime < burstHoldUntil)
+        {
+            wasHeld = true;
+            return 1f;
+        }
+
+        if (wasHeld)
+        {
+            wasHeld = false;
+            return target;
+        }
+
+        return Mathf.Lerp(current, target,
+            1f - Mathf.Exp(-Mathf.Max(0.01f, comboTrailLerpSpeed) * Time.deltaTime));
+    }
+
+    /// <summary>
+    /// World-space offset from the dog to its counter. The counter orbits the
+    /// dog on a circle of FIXED radius — the distance between the two never
+    /// changes, only the angle does. Earlier versions interpolated x and y
+    /// independently (x as a share of half the screen WIDTH, y of half the
+    /// HEIGHT), which meant the gap grew and shrank constantly.
+    ///
+    /// The angle starts just off straight-down and holds there while the dog
+    /// climbs and rides its peak; on the way down it sweeps up the circle, so
+    /// by the time the dog reaches the pan the counter sits at its upper side.
+    /// </summary>
+    Vector2 ComboOrbitOffset(float u, float side, float halfH)
+    {
+        float sweep = Mathf.InverseLerp(comboOrbitSweepStart, 1f, Mathf.Clamp01(u));
+        sweep = sweep * sweep * (3f - 2f * sweep);   // ease in and out of the travel
+
+        float radians = Mathf.Lerp(comboOrbitLowAngle, comboOrbitHighAngle, sweep) * Mathf.Deg2Rad;
+        float radius = comboOrbitRadiusFraction * halfH;
+
+        // Angle 0 = straight down; it opens toward the dog's own side.
+        return new Vector2(side * radius * Mathf.Sin(radians), -radius * Mathf.Cos(radians));
+    }
+
+    /// <summary>
+    /// Which side of its dog a counter sits on: right of centre keeps it right,
+    /// left keeps it left, so the pack reads in the order it is arranged. The
+    /// dead zone stops a dog hovering near the middle from flipping its bubble
+    /// back and forth.
+    /// </summary>
+    float ComboSide(float dogX, float centreX, float halfWidth, float currentSide)
+    {
+        float dead = comboSideFlipHysteresis * halfWidth;
+        if (dogX > centreX + dead) return 1f;
+        if (dogX < centreX - dead) return -1f;
+        return currentSide;
+    }
+
+    // Fade the title down when the attract-mode dog flies into the title's
+    // visible screen band so it never buries the player; restore as it clears.
+    void UpdateTitleFade()
+    {
+        if (_titleWrap == null) return;
+
+        float target = 1f;
+        if (!_gameStarted && playerController != null && Camera.main != null)
+        {
+            Vector3 worldPos = playerController.transform.position;
+            Vector3 sp = Camera.main.WorldToScreenPoint(worldPos);
+            // ny = 0 at top of screen, 1 at bottom (Unity screen Y is bottom-up).
+            float ny = 1f - sp.y / Mathf.Max(1f, Screen.height);
+            // Title visible band roughly spans the upper-third of the screen.
+            float fadeIn = Mathf.InverseLerp(0.55f, 0.45f, ny);
+            float fadeOut = Mathf.InverseLerp(0.05f, 0.15f, ny);
+            float overlap = Mathf.Min(fadeIn, fadeOut);
+            target = Mathf.Lerp(1f, 0.18f, overlap);
+        }
+
+        float current = _titleWrap.resolvedStyle.opacity;
+        _titleWrap.style.opacity = Mathf.Lerp(current, target, Time.deltaTime * 10f);
     }
 
     void OnFlipHoldStarted()
@@ -345,19 +567,17 @@ public class CrazyPanDogUIController : MonoBehaviour
         var ptr = UnityEngine.InputSystem.Pointer.current;
         if (ptr == null || !ptr.press.wasPressedThisFrame) return;
 
+        // Swallow the press that just closed an overlay so it doesn't bleed
+        // through to "tap anywhere to start" on the same input cycle.
+        if (Time.frameCount - _overlayClosedFrame <= 1) return;
+
         var pos = ptr.position.ReadValue();
 
-        // Overlays open: handle their BACK buttons only.
-        if (_overlayOpen && !_gameOverOpen)
-        {
-            if (_optionsOverlay != null && !_optionsOverlay.ClassListContains("hidden")
-                && HitButton(_btnOptionsClose, pos))
-            { OnOptionsCloseClicked(); return; }
-            if (_leaderboardOverlay != null && !_leaderboardOverlay.ClassListContains("hidden")
-                && HitButton(_btnLeaderboardClose, pos))
-            { OnLeaderboardCloseClicked(); return; }
-            return;
-        }
+        // Overlays open: UI Toolkit's native button.clicked handles BACK reliably
+        // (no picking-mode=Ignore on the overlay-panel path). Skipping any manual
+        // hit-test here prevents the close button's generous hit margin from
+        // catching taps on the slider/textfield rows above it.
+        if (_overlayOpen && !_gameOverOpen) return;
 
         // Game-over card: TRY AGAIN.
         if (_gameOverOpen)
@@ -419,6 +639,7 @@ public class CrazyPanDogUIController : MonoBehaviour
         if (root == null) return;
 
         _startScreen = root.Q<VisualElement>("start-screen");
+        _titleWrap = root.Q<VisualElement>("title-wrap");
         _startBottomBar = root.Q<VisualElement>(className: "start-bottom-bar");
         _playPrompt = root.Q<Label>("play-prompt");
         _btnProfile = root.Q<Button>("btn-profile");
@@ -462,8 +683,33 @@ public class CrazyPanDogUIController : MonoBehaviour
 
         _gameHud = root.Q<VisualElement>("game-hud");
         _altitudeWrap = root.Q<VisualElement>("altitude-hud-wrap");
+        _partnerBanner = root.Q<Label>("partner-banner");
+        _comboPanel = root.Q<VisualElement>("combo-panel");
+        _comboPanelRows = root.Q<VisualElement>("combo-panel-rows");
+        _comboPanelTotal = root.Q<Label>("combo-panel-total");
+        _comboPanelMult = root.Q<Label>("combo-panel-mult");
+        _screenFlash = root.Q<VisualElement>("screen-flash");
+        _partnerIntro = root.Q<VisualElement>("partner-intro");
+        _introBarTop = root.Q<VisualElement>("intro-bar-top");
+        _introBarBottom = root.Q<VisualElement>("intro-bar-bottom");
+        _introSilhouette = root.Q<VisualElement>("intro-silhouette");
+        _introShockwave = root.Q<VisualElement>("intro-shockwave");
+        _introStreaks = new[]
+        {
+            root.Q<VisualElement>("intro-streak-0"),
+            root.Q<VisualElement>("intro-streak-1"),
+            root.Q<VisualElement>("intro-streak-2"),
+            root.Q<VisualElement>("intro-streak-3"),
+            root.Q<VisualElement>("intro-streak-4"),
+        };
+        _introHeadline = root.Q<Label>("intro-headline");
+        if (_uiConfetti == null) _uiConfetti = GetComponent<UIConfetti>();
+        if (_uiConfetti == null) _uiConfetti = gameObject.AddComponent<UIConfetti>();
         _altitudeLabel = root.Q<Label>("altitude-label");
+        _altitudePeakLabel = root.Q<Label>("altitude-peak-label");
         _scoreLabel = root.Q<Label>("score-label");
+        _scoreSubLabel = root.Q<Label>("score-sub-label");
+        _scoreWrap = root.Q<VisualElement>("score-wrap");
 
         _minimapChrome = root.Q<VisualElement>("minimap-chrome");
         _minimapCloseView = root.Q<Image>("minimap-close-view");
@@ -515,6 +761,9 @@ public class CrazyPanDogUIController : MonoBehaviour
         _liveAuraInner = root.Q<VisualElement>("live-flip-aura");
         _liveAuraOuter = root.Q<VisualElement>("live-flip-aura-outer");
         _liveLabel = root.Q<Label>("live-flip-label");
+        _liveBar = root.Q<VisualElement>("live-flip-bar");
+        _comboDogsChip = root.Q<Label>("combo-dogs-chip");
+        _liveStack = root.Q<VisualElement>("live-flip-stack");
         _meterFill = root.Q<VisualElement>("live-flip-meter-fill");
         _liveMilestoneLabel = root.Q<Label>("live-flip-milestone");
     }
@@ -562,8 +811,12 @@ public class CrazyPanDogUIController : MonoBehaviour
 
         if (_inputPlayerName != null)
         {
-            _inputPlayerName.value = PlayerPrefs.GetString("PlayerName", "Player");
+            _inputPlayerName.value = SanitisePlayerName(PlayerPrefs.GetString("PlayerName", "Player"));
             _inputPlayerName.RegisterValueChangedCallback(OnPlayerNameChanged);
+            // UI Toolkit TextField keyboard input is unreliable on WebGL — route
+            // taps to a native browser prompt() so the user can actually type.
+            _inputPlayerName.isReadOnly = true;
+            _inputPlayerName.RegisterCallback<PointerDownEvent>(OnNameFieldTapped, TrickleDown.TrickleDown);
         }
 
         PopulateLeaderboard(_leaderboardList);
@@ -575,7 +828,7 @@ public class CrazyPanDogUIController : MonoBehaviour
     void RefreshProfileName()
     {
         if (_labelProfileName == null) return;
-        string name = PlayerPrefs.GetString("PlayerName", "Player");
+        string name = SanitisePlayerName(PlayerPrefs.GetString("PlayerName", "Player"));
         _labelProfileName.text = string.IsNullOrWhiteSpace(name) ? "Player" : name.Trim();
     }
 
@@ -613,7 +866,68 @@ public class CrazyPanDogUIController : MonoBehaviour
         if (_btnGameOverRestart != null) _btnGameOverRestart.clicked -= OnGameOverRestartClicked;
 
         if (_sliderSound != null) _sliderSound.UnregisterValueChangedCallback(OnSoundSliderChanged);
-        if (_inputPlayerName != null) _inputPlayerName.UnregisterValueChangedCallback(OnPlayerNameChanged);
+        if (_inputPlayerName != null)
+        {
+            _inputPlayerName.UnregisterValueChangedCallback(OnPlayerNameChanged);
+            _inputPlayerName.UnregisterCallback<PointerDownEvent>(OnNameFieldTapped, TrickleDown.TrickleDown);
+        }
+    }
+
+    void OnNameFieldTapped(PointerDownEvent evt)
+    {
+        evt.StopPropagation();
+        string current = _inputPlayerName != null ? _inputPlayerName.value : "Player";
+
+        // The field is read-only and input is routed to a platform prompt. The
+        // WebGL build uses a JS prompt; iOS/Android never had a path at all, so
+        // tapping the field silently did nothing on phones.
+        if (TouchScreenKeyboard.isSupported && !Application.isEditor)
+        {
+            _nameKeyboard = TouchScreenKeyboard.Open(
+                current, TouchScreenKeyboardType.Default,
+                autocorrection: false, multiline: false, secure: false,
+                alert: false, textPlaceholder: "Enter your name", characterLimit: 12);
+            return;
+        }
+
+        string entered = PromptForName("Enter your name", current);
+        ApplyEnteredName(entered, current);
+    }
+
+    void ApplyEnteredName(string entered, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(entered)) entered = fallback;
+        entered = SanitisePlayerName(entered);
+        if (_inputPlayerName != null && entered != _inputPlayerName.value)
+            _inputPlayerName.value = entered;
+    }
+
+    void PollNativeNameKeyboard()
+    {
+        if (_nameKeyboard == null) return;
+
+        var status = _nameKeyboard.status;
+        if (status == TouchScreenKeyboard.Status.Done)
+        {
+            ApplyEnteredName(_nameKeyboard.text,
+                _inputPlayerName != null ? _inputPlayerName.value : "Player");
+            _nameKeyboard = null;
+        }
+        else if (status == TouchScreenKeyboard.Status.Canceled
+                 || status == TouchScreenKeyboard.Status.LostFocus)
+        {
+            _nameKeyboard = null;
+        }
+    }
+
+    static string PromptForName(string message, string defaultValue)
+    {
+#if UNITY_WEBGL && !UNITY_EDITOR
+        var ptr = NamePrompt_Show(message ?? "", defaultValue ?? "");
+        return Marshal.PtrToStringUTF8(ptr) ?? defaultValue;
+#else
+        return defaultValue;
+#endif
     }
 
     IEnumerator PromptBlinkRoutine()
@@ -635,8 +949,26 @@ public class CrazyPanDogUIController : MonoBehaviour
 
         GameplayEventBus.ResetPeakHeight();
         GameplayEventBus.ResetRunStats();
+        _runPeakHeight = 0f;
+        _comboBankTotal = 0;
+        _bankedPeak = 0;
+        _queuedPeak = 0;
+        _comboBankShown = 0f;
+        _lastShownBank = -1;
+        _lastMultShown = -1;
+        _tallyQueue.Clear();
+        if (_tallyRunner != null) { StopCoroutine(_tallyRunner); _tallyRunner = null; }
+        if (_perfectGate != null) _perfectGate.style.display = DisplayStyle.None;
         if (playerController != null)
+        {
             playerController.ResetSessionScores();
+            // The tap that started the game was rejected as flip input (game not
+            // started yet at action time) — adopt it if the finger is still down,
+            // so hold-to-start spins immediately instead of needing a second press.
+            playerController.AcceptPendingTouchHold();
+        }
+        _maxDogsThisRun = 1;
+        _lastFailAngle = float.NaN;
 
         _runPerfectFlips = 0;
         _runPerfectStreak = 0;
@@ -666,6 +998,10 @@ public class CrazyPanDogUIController : MonoBehaviour
 
         RefreshAltitudeVisibility();
         if (_worldFlipComboTransform != null) _worldFlipComboTransform.gameObject.SetActive(true);
+        // The world combo's rootVisualElement is null while its GameObject is
+        // inactive, so any caching done before this point silently failed —
+        // re-cache now that the panel actually exists.
+        CacheFlipComboWorldRefs();
         if (_liveWrap != null) _liveWrap.AddToClassList("hidden");
         HideMilestone();
         if (_scoreLabel != null) _scoreLabel.text = "0";
@@ -694,10 +1030,26 @@ public class CrazyPanDogUIController : MonoBehaviour
         _overlayOpen = false;
         if (!_gameOverOpen)
             InputBlocked = false;
+        _overlayClosedFrame = Time.frameCount;
         HideElement(overlay);
     }
 
     // ───────── game over ─────────
+
+    /// <summary>Marks the score chips that fly into the bank, so leftovers can be cleared.</summary>
+    const string FlyChipClass = "fly-chip";
+
+    /// <summary>
+    /// A chip removes itself when its flight finishes. A run ending mid-flight
+    /// stops that coroutine, and the chip was left stranded on top of the
+    /// game-over card.
+    /// </summary>
+    void ClearFlyChips()
+    {
+        var root = _ui != null ? _ui.rootVisualElement : null;
+        if (root == null) return;
+        root.Query<Label>(className: FlyChipClass).ForEach(c => c.RemoveFromHierarchy());
+    }
 
     void OnFallenOffSurface()
     {
@@ -707,6 +1059,17 @@ public class CrazyPanDogUIController : MonoBehaviour
         _gameOverOpen = true;
         _overlayOpen = true;
         InputBlocked = true;
+
+        // A partner intro mid-flight owns timeScale right now; drop it first so
+        // it cannot restore 1f on top of the freeze below.
+        if (_spawnSpectacle != null)
+        {
+            StopCoroutine(_spawnSpectacle);
+            _spawnSpectacle = null;
+        }
+        _introTimeScaleOwned = false;
+        HideIntroOverlay();
+        ClearFlyChips();
 
         // Freeze the falling world so it stops moving behind the end screen.
         // All end-screen UI animates on unscaled time, so it keeps running.
@@ -731,16 +1094,61 @@ public class CrazyPanDogUIController : MonoBehaviour
         // ticking through the frozen world).
         float runTime = Mathf.Max(0f, Time.unscaledTime - _runStartTime);
 
+        // The frozen crash pose is intentional (look at your landing angle!), but
+        // without any signal it reads as the game hanging. Stamp the moment.
+        var failFlash = _ui != null && _ui.rootVisualElement != null ? _ui.rootVisualElement.Q<Label>("fail-flash") : null;
         float delay = Mathf.Max(0f, gameOverShowDelaySeconds);
+        Coroutine flashAnim = null;
+        if (failFlash != null && delay > 0f)
+        {
+            int failAngle = !float.IsNaN(_lastFailAngle)
+                ? Mathf.Abs(Mathf.RoundToInt(_lastFailAngle))
+                : (playerController != null
+                    ? Mathf.Abs(Mathf.RoundToInt(playerController.LandingAngleDegreesFromUpright)) : 0);
+            failFlash.text = failAngle > 0 ? $"OUCH!\n{failAngle}\u00b0" : "OUCH!";
+            failFlash.RemoveFromClassList("hidden");
+            flashAnim = StartCoroutine(AnimateFailFlash(failFlash, delay));
+        }
         if (delay > 0f)
             yield return new WaitForSecondsRealtime(delay);
+        if (flashAnim != null) StopCoroutine(flashAnim);
+        if (failFlash != null)
+            failFlash.AddToClassList("hidden");
 
         float peak = GameplayEventBus.PeakHeightAbovePlaySurface;
         int runScore = useFiniteEndMode
             ? PercentFromHeight(peak)            // finite mode: display % of goal
-            : HeightScoreFromPeak(peak);
+            : HeightScoreFromPeak(peak) * _maxDogsThisRun;   // juggling more dogs multiplies the score
+        // The score still multiplies by dogs; the label no longer says so —
+        // "MAX HEIGHT ×4" read as a separate stat and just cluttered the card.
+        if (!useFiniteEndMode && _gameOverScoreSub != null)
+            _gameOverScoreSub.text = "MAX HEIGHT";
+
+        // Both currencies on the card until one wins the leaderboard slot:
+        // the height (the old metric) and the banked combo total (the new one).
+        if (!useFiniteEndMode && _gameOverScoreSub != null)
+        {
+            if (_gameOverComboLine == null)
+            {
+                _gameOverComboLine = new Label();
+                _gameOverComboLine.pickingMode = PickingMode.Ignore;
+                var gs = _gameOverComboLine.style;
+                gs.unityFontStyleAndWeight = FontStyle.Bold;
+                gs.fontSize = 24f;
+                gs.color = new Color(1f, 0.85f, 0.4f);
+                gs.unityTextAlign = TextAnchor.MiddleCenter;
+                gs.marginTop = 4f;
+                gs.letterSpacing = 2f;
+                var parent = _gameOverScoreSub.parent;
+                parent.Insert(parent.IndexOf(_gameOverScoreSub) + 1, _gameOverComboLine);
+            }
+            _gameOverComboLine.text = _comboBankTotal < 100000
+                ? $"COMBO {_comboBankTotal:N0}"
+                : "COMBO " + FormatBank(_comboBankTotal);
+            _gameOverComboLine.style.display = _comboBankTotal > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+        }
         int rank = useFiniteEndMode ? 0 : SaveScoreToLeaderboard(runScore);
-        string playerName = PlayerPrefs.GetString("PlayerName", "Player");
+        string playerName = SanitisePlayerName(PlayerPrefs.GetString("PlayerName", "Player"));
 
         if (useFiniteEndMode)
         {
@@ -990,8 +1398,46 @@ public class CrazyPanDogUIController : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Slams the OUCH stamp in with an overshoot pop, then wobbles it for the
+    /// rest of the freeze so the frozen crash pose reads as a deliberate beat.
+    /// </summary>
+    IEnumerator AnimateFailFlash(Label flash, float duration)
+    {
+        const float popTime = 0.22f;
+        float t = 0f;
+        while (t < duration)
+        {
+            t += Time.unscaledDeltaTime;
+            if (t < popTime)
+            {
+                // ease-out-back: overshoots past 1 and settles
+                float u = Mathf.Clamp01(t / popTime);
+                float c = 2.2f;
+                float eased = 1f + (c + 1f) * Mathf.Pow(u - 1f, 3f) + c * Mathf.Pow(u - 1f, 2f);
+                float s = Mathf.LerpUnclamped(0.25f, 1f, eased);
+                flash.style.scale = new Scale(new Vector3(s, s, 1f));
+                flash.style.rotate = new Rotate(new Angle(-6f, AngleUnit.Degree));
+            }
+            else
+            {
+                float w = (t - popTime) * 9f;
+                float s = 1f + 0.05f * Mathf.Sin(w * 1.3f) * Mathf.Exp(-0.6f * (t - popTime));
+                flash.style.scale = new Scale(new Vector3(s, s, 1f));
+                flash.style.rotate = new Rotate(new Angle(-6f + Mathf.Sin(w) * 2.5f, AngleUnit.Degree));
+            }
+            yield return null;
+        }
+    }
+
     void OnGameOverRestartClicked()
     {
+        // These are static and survive the scene reload. TitleAttractController's
+        // OnEnable runs before our Start() re-initialises them, so a stale
+        // GameStarted=true made its flip loop bail instantly — the attract dog
+        // bounced without ever spinning after a restart.
+        GameStarted = false;
+        InputBlocked = false;
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
@@ -1016,9 +1462,29 @@ public class CrazyPanDogUIController : MonoBehaviour
 
     void OnPlayerNameChanged(ChangeEvent<string> evt)
     {
-        string name = string.IsNullOrWhiteSpace(evt.newValue) ? "Player" : evt.newValue.Trim();
+        string name = SanitisePlayerName(evt.newValue);
+        // Write back so the field itself shows the truncation — otherwise the
+        // player keeps typing into a value that is silently cut on save.
+        if (_inputPlayerName != null && _inputPlayerName.value != name)
+            _inputPlayerName.SetValueWithoutNotify(name);
         PlayerPrefs.SetString("PlayerName", name);
         RefreshProfileName();
+    }
+
+    /// <summary>
+    /// Single gate for every player name that reaches storage or the
+    /// leaderboard. This used to live only in ApplyEnteredName, which the
+    /// text field's own change handler bypassed — long names then overlapped
+    /// the score column on the game-over board.
+    /// </summary>
+    public const int MaxPlayerNameLength = 12;
+
+    static string SanitisePlayerName(string raw)
+    {
+        string name = string.IsNullOrWhiteSpace(raw) ? "Player" : raw.Trim();
+        if (name.Length > MaxPlayerNameLength)
+            name = name.Substring(0, MaxPlayerNameLength);
+        return name;
     }
 
     void ApplySoundVolume(float val)
@@ -1119,7 +1585,7 @@ public class CrazyPanDogUIController : MonoBehaviour
     {
         if (score <= 0) return 0;
 
-        string playerName = PlayerPrefs.GetString("PlayerName", "Player");
+        string playerName = SanitisePlayerName(PlayerPrefs.GetString("PlayerName", "Player"));
 
         int count = PlayerPrefs.GetInt("LB_Count", 0);
         int maxEntries = 10;
@@ -1224,6 +1690,16 @@ public class CrazyPanDogUIController : MonoBehaviour
             heightAboveSurface = GameplayEventBus.HeightAbovePlaySurface;
         }
 
+        // With several dogs airborne, the primary's own height is an arbitrary
+        // pick — it says nothing about how the run is going. Read out the
+        // leader instead, and keep the run's best underneath it, since that is
+        // the number the player is actually competing against.
+        float leaderHeight = GameplayEventBus.PartnersActive
+            ? Mathf.Max(heightAboveSurface, GameplayEventBus.PartnersMaxHeightAboveSurface)
+            : heightAboveSurface;
+
+        if (_gameStarted && leaderHeight > _runPeakHeight) _runPeakHeight = leaderHeight;
+
         if (_altitudeWrap != null && _altitudeLabel != null)
         {
             if (useFiniteEndMode && goalHeightMeters > 0f)
@@ -1233,9 +1709,14 @@ public class CrazyPanDogUIController : MonoBehaviour
             }
             else
             {
-                _altitudeLabel.text = $"{heightAboveSurface:F1} m";
+                _altitudeLabel.text = $"{leaderHeight:F1} m";
             }
         }
+
+        // BEST lives in the combo ledger on the right now — the left column
+        // keeps only the live height.
+        if (_altitudePeakLabel != null)
+            _altitudePeakLabel.EnableInClassList("hidden", true);
 
         // Finite-mode win detection.
         if (useFiniteEndMode && _gameStarted && !_gameWon &&
@@ -1269,30 +1750,638 @@ public class CrazyPanDogUIController : MonoBehaviour
             _scoreLabel.text = total.ToString();
     }
 
+    /// <summary>
+    /// Flip progress as a dotted ring around the bubble (arcade convention) —
+    /// replaces the stray bar that used to float underneath.
+    /// </summary>
+    void UpdateFlipRing(float progress, string tier) =>
+        UpdateRingDots(_liveStack, _ringDots, progress);
+
+    /// <summary>Shared ring renderer — every combo bubble (primary and partner) gets the same dotted progress ring.</summary>
+    static void UpdateRingDots(VisualElement stack, System.Collections.Generic.List<VisualElement> dots, float progress)
+    {
+        if (stack == null) return;
+
+        const int dotCount = 14;
+        if (dots.Count == 0)
+        {
+            for (int i = 0; i < dotCount; i++)
+            {
+                var d = new VisualElement();
+                d.pickingMode = PickingMode.Ignore;
+                d.style.position = Position.Absolute;
+                d.style.width = 15;
+                d.style.height = 15;
+                d.style.borderTopLeftRadius = d.style.borderTopRightRadius = 8;
+                d.style.borderBottomLeftRadius = d.style.borderBottomRightRadius = 8;
+                stack.Add(d);
+                dots.Add(d);
+            }
+        }
+
+        float w = stack.layout.width; if (w <= 0f) w = 210f;
+        float h = stack.layout.height; if (h <= 0f) h = 170f;
+        float cx = w * 0.5f, cy = h * 0.5f;
+        const float radius = 132f;
+        int lit = Mathf.RoundToInt(progress * dotCount);
+
+        for (int i = 0; i < dots.Count; i++)
+        {
+            var d = dots[i];
+            // start at 12 o'clock, run clockwise
+            float a = (-90f + i * 360f / dotCount) * Mathf.Deg2Rad;
+            d.style.left = cx + Mathf.Cos(a) * radius - 7.5f;
+            d.style.top = cy + Mathf.Sin(a) * radius - 7.5f;
+            bool on = i < lit;
+            d.style.opacity = on ? 1f : 0.18f;
+            d.style.backgroundColor = on
+                ? new Color(1f, 0.82f, 0.3f)
+                : new Color(1f, 1f, 1f, 0.5f);
+        }
+    }
+
+    /// <summary>
+    /// Static screen-anchored combo ledger: headline total + growing multiplier,
+    /// one tinted source row per dog. Mirrors the arcade convention where the
+    /// score read-out holds still while the action moves.
+    /// </summary>
+    void UpdateComboPanel()
+    {
+        if (_comboPanel == null) return;
+
+        bool show = _gameStarted && !_gameOverOpen;
+        if (!show)
+        {
+            _comboPanel.AddToClassList("hidden");
+            return;
+        }
+        _comboPanel.RemoveFromClassList("hidden");
+
+        if (_juggle == null) _juggle = FindAnyObjectByType<MultiPlayerJuggleController>();
+
+        // ---- headline: the BANKED combo total ----
+        // One currency end to end: spins get banked on landing (fly-in), this
+        // number rolls up odometer-style, and the run ends on the same figure.
+        var partners = _juggle != null ? _juggle.Partners : null;
+
+        _comboBankShown = Mathf.Lerp(_comboBankShown, _comboBankTotal, Time.unscaledDeltaTime * 6f);
+        if (_comboBankTotal - _comboBankShown < 1f) _comboBankShown = _comboBankTotal;
+        int shown = Mathf.RoundToInt(_comboBankShown);
+
+        if (_comboPanelTotal != null)
+        {
+            if (shown != _lastShownBank)
+            {
+                _comboPanelTotal.text = FormatBank(shown);
+                _lastShownBank = shown;
+                _bankPulse = Mathf.Max(_bankPulse, 0.35f);   // tick pop while rolling
+            }
+
+            // Impact pulse decays; heat colour rises with the total (log ramp).
+            _bankPulse = Mathf.MoveTowards(_bankPulse, 0f, Time.unscaledDeltaTime * 4f);
+            float ps = 1f + 0.18f * _bankPulse;
+            _comboPanelTotal.style.scale = new Scale(new Vector3(ps, ps, 1f));
+
+            float heat = Mathf.Clamp01(Mathf.Log10(Mathf.Max(1, shown)) / 4.5f);
+            _comboPanelTotal.style.color = Color.Lerp(
+                new Color(1f, 0.85f, 0.4f), new Color(1f, 0.35f, 0.15f), heat);
+        }
+
+        // ---- multiplier: purely the number of dogs in play ----
+        // It used to drift upward with the combo, which meant it moved while
+        // still flying solo — the multiplier has one meaning, and that's dogs.
+        if (_comboPanelMult != null)
+        {
+            if (_maxDogsThisRun != _lastMultShown)
+            {
+                _comboPanelMult.text = "\u00d7" + _maxDogsThisRun;
+                bool grew = _maxDogsThisRun > _lastMultShown && _lastMultShown >= 1;
+                _lastMultShown = _maxDogsThisRun;
+                if (grew)
+                {
+                    if (_multSlam != null) StopCoroutine(_multSlam);
+                    _multSlam = StartCoroutine(MultSlamRoutine());
+                }
+            }
+
+            float hot = Mathf.Clamp01((_maxDogsThisRun - 1f) / 3f);
+            _comboPanelMult.style.color = Color.Lerp(
+                new Color(1f, 0.78f, 0.25f), new Color(1f, 0.25f, 0.15f), hot);
+            if (_multSlam == null)
+            {
+                _multPop = Mathf.MoveTowards(_multPop, 0f, Time.unscaledDeltaTime * 3f);
+                float pulse = 1f + 0.06f * Mathf.Sin(Time.unscaledTime * 7f) * hot + 0.4f * _multPop;
+                _comboPanelMult.style.scale = new Scale(new Vector3(pulse, pulse, 1f));
+            }
+        }
+
+        // ---- living ledger rows: run totals, always on ----
+        // The rows ARE the stat display now: total flips of the run, the live
+        // height (moved here from the left HUD), and the run's best. Landing
+        // chips visibly bump/drain them, but the numbers never blink to zero.
+        var lf = EnsureLedgerRow(ref _ledgerFlips, "FLIPS", new Color(1f, 0.85f, 0.4f));
+        var lb = EnsureLedgerRow(ref _ledgerBest, "MAX", HeightBlue);
+        if (lf != null) lf.text = "FLIPS  " + _totalFlips;
+        // Shows the BANKED peak, not the live one: the row must hold still
+        // until the landing chip arrives and hands the new value over —
+        // otherwise the number has already climbed on its own and the flight
+        // delivers nothing.
+        if (lb != null) lb.text = "MAX  " + _bankedPeak + "m";
+
+        // ---- source rows: retired ----
+        // Every dog carries its own full counter now, and the breakdown chip
+        // explains each bank — a second list of the same numbers was noise.
+        int wanted = 0;
+        while (_comboPanelRowEls.Count < wanted)
+        {
+            var row = new VisualElement();
+            row.pickingMode = PickingMode.Ignore;
+            row.AddToClassList("combo-panel-row");
+            var dot = new VisualElement();
+            dot.pickingMode = PickingMode.Ignore;
+            dot.AddToClassList("combo-panel-row-dot");
+            row.Add(dot);
+            var lbl = new Label();
+            lbl.pickingMode = PickingMode.Ignore;
+            lbl.AddToClassList("combo-panel-row-label");
+            row.Add(lbl);
+            _comboPanelRows.Add(row);
+            _comboPanelRowEls.Add(row);
+        }
+
+        for (int i = 0; i < _comboPanelRowEls.Count; i++)
+        {
+            var row = _comboPanelRowEls[i];
+            PlayerController dog = partners != null && i < partners.Count ? partners[i] : null;
+
+            bool rowVisible = dog != null && !dog.HasFallen && i < wanted;
+            if (!rowVisible) { row.AddToClassList("hidden"); continue; }
+            row.RemoveFromClassList("hidden");
+
+            Color tint = _juggle.PartnerAccent(i);
+            row[0].style.backgroundColor = tint;          // the dot carries the identity
+            var lbl = (Label)row[1];
+            lbl.text = dog.CurrentAirborneFlips.ToString();
+        }
+    }
+
     void OnPartnersUnlocked(int partnerCount)
     {
         if (!_gameStarted) return;
-        TriggerMilestone(PartnerMilestoneLabel(partnerCount), PartnerMilestoneClass(partnerCount));
+        _maxDogsThisRun = Mathf.Max(_maxDogsThisRun, 1 + partnerCount);
+
+        // A second unlock landing mid-intro would strand the slow-mo otherwise.
+        if (_spawnSpectacle != null) StopCoroutine(_spawnSpectacle);
+        ReleaseIntroTimeScale();
+        HideIntroOverlay();
+
+        _spawnSpectacle = StartCoroutine(PartnerIntroRoutine(partnerCount));
+    }
+
+    IEnumerator PartnerIntroRoutine(int partnerCount)
+    {
+        switch (partnerIntroStyle)
+        {
+            case PartnerIntroStyle.Challenger:
+                yield return ChallengerIntro(partnerCount);
+                break;
+            default:
+                yield return PartnerSpawnSpectacle(partnerCount);
+                break;
+        }
+        _spawnSpectacle = null;
+    }
+
+    /// <summary>
+    /// A new dog joining the pack is THE moment of a run — full-screen colour
+    /// pop, camera shake, UI confetti and a centre-stage banner slamming in.
+    /// </summary>
+    IEnumerator PartnerSpawnSpectacle(int partnerCount)
+    {
+        if (cameraHeightZoom != null)
+            cameraHeightZoom.TriggerShake(0.55f, 0.45f);
+        if (_uiConfetti != null)
+            _uiConfetti.Burst();
+
+        // colour pop: two quick fading flashes
+        if (_screenFlash != null)
+        {
+            _screenFlash.RemoveFromClassList("hidden");
+            for (int burst = 0; burst < 2; burst++)
+            {
+                float t = 0f;
+                const float flashTime = 0.22f;
+                while (t < flashTime)
+                {
+                    t += Time.unscaledDeltaTime;
+                    _screenFlash.style.opacity = Mathf.Lerp(0.8f, 0f, t / flashTime);
+                    yield return null;
+                }
+            }
+            _screenFlash.AddToClassList("hidden");
+            _screenFlash.style.opacity = 1f;
+        }
+
+        if (_partnerBanner != null)
+        {
+            _partnerBanner.text = PartnerMilestoneLabel(partnerCount);
+            _partnerBanner.RemoveFromClassList("hidden");
+
+            const float popTime = 0.24f;
+            const float holdTime = 1.3f;
+            float t2 = 0f;
+            while (t2 < popTime + holdTime)
+            {
+                t2 += Time.unscaledDeltaTime;
+                if (t2 < popTime)
+                {
+                    float u = Mathf.Clamp01(t2 / popTime);
+                    float c = 2.4f;
+                    float eased = 1f + (c + 1f) * Mathf.Pow(u - 1f, 3f) + c * Mathf.Pow(u - 1f, 2f);
+                    float sc = Mathf.LerpUnclamped(0.2f, 1f, eased);
+                    _partnerBanner.style.scale = new Scale(new Vector3(sc, sc, 1f));
+                }
+                else
+                {
+                    float w = (t2 - popTime) * 8f;
+                    float sc = 1f + 0.05f * Mathf.Sin(w);
+                    _partnerBanner.style.scale = new Scale(new Vector3(sc, sc, 1f));
+                    _partnerBanner.style.rotate = new Rotate(new Angle(-4f + Mathf.Sin(w * 1.4f) * 2f, AngleUnit.Degree));
+                }
+                yield return null;
+            }
+            _partnerBanner.AddToClassList("hidden");
+            _partnerBanner.style.scale = StyleKeyword.Null;
+            _partnerBanner.style.rotate = StyleKeyword.Null;
+        }
+        _spawnSpectacle = null;
+    }
+
+    // ═══════════ PARTNER INTROS ═══════════
+    // Both styles animate on UNSCALED time: the Challenger intro slows the
+    // world down on purpose, and its own presentation must not slow with it.
+
+    static Translate Pct(float x, float y) =>
+        new(new Length(x, LengthUnit.Percent), new Length(y, LengthUnit.Percent));
+
+    void ShowIntroOverlay()
+    {
+        if (_partnerIntro == null) return;
+        _partnerIntro.RemoveFromClassList("hidden");
+        _partnerIntro.BringToFront();
+    }
+
+    void HideIntroOverlay()
+    {
+        if (_partnerIntro != null) _partnerIntro.AddToClassList("hidden");
+
+        ParkIntroPiece(_introBarTop, Pct(0f, -100f));
+        ParkIntroPiece(_introBarBottom, Pct(0f, 100f));
+        ParkIntroPiece(_introSilhouette, Pct(140f, 0f));
+        ParkIntroPiece(_introHeadline, Pct(-140f, 0f));
+        HideElementIfPresent(_introSilhouette);
+        HideElementIfPresent(_introHeadline);
+        HideElementIfPresent(_introShockwave);
+
+        if (_partnerIntro != null) _partnerIntro.style.backgroundColor = Color.clear;
+        if (_introStreaks != null)
+            for (int i = 0; i < _introStreaks.Length; i++)
+                if (_introStreaks[i] != null) _introStreaks[i].style.opacity = 0f;
+    }
+
+    static void ParkIntroPiece(VisualElement el, Translate parked)
+    {
+        if (el == null) return;
+        el.style.translate = parked;
+        el.style.scale = StyleKeyword.Null;
+        el.style.rotate = StyleKeyword.Null;
+    }
+
+    static void HideElementIfPresent(VisualElement el)
+    {
+        if (el != null) el.AddToClassList("hidden");
+    }
+
+    static void RevealIntroPiece(VisualElement el)
+    {
+        if (el != null) el.RemoveFromClassList("hidden");
+    }
+
+    // The project's Fixed Timestep, captured before any intro can scale it.
+    float _baseFixedDelta;
+
+    /// <summary>
+    /// Enter or deepen the intro's slow-motion.
+    ///
+    /// Physics advances at timeScale / fixedDeltaTime steps per REAL second, so
+    /// dropping timeScale to the hit-stop value alone left the simulation
+    /// running about twice a second while the screen kept drawing sixty frames
+    /// — the dogs moved in visible jumps and the whole moment read as a stutter
+    /// rather than as slow motion. Scaling the step by the same factor keeps the
+    /// physics rate exactly where it was.
+    /// </summary>
+    void SetIntroTimeScale(float scale)
+    {
+        if (_baseFixedDelta <= 0f) _baseFixedDelta = Time.fixedDeltaTime;
+        Time.timeScale = scale;
+        Time.fixedDeltaTime = _baseFixedDelta * scale;
+    }
+
+    void ReleaseIntroTimeScale()
+    {
+        // Unconditional: the project's step is the right value in every state,
+        // including the ones where the slow-mo was never ours to begin with.
+        if (_baseFixedDelta > 0f) Time.fixedDeltaTime = _baseFixedDelta;
+
+        if (!_introTimeScaleOwned) return;
+        _introTimeScaleOwned = false;
+
+        // Game-over and the win screen both freeze the world at 0. If one of
+        // them got there first, restoring 1f here would unfreeze it behind the
+        // end screen. Anything in (0, challengerTimeScale] is ours though —
+        // including the brief hit-stop dip below the base slow-mo.
+        if (Time.timeScale > 0f && Time.timeScale <= challengerTimeScale + 0.001f)
+            Time.timeScale = 1f;
+    }
+
+    /// <summary>The dog unlocked by this event, or null if it is already gone.</summary>
+    PlayerController NewestPartner(int partnerCount)
+    {
+        if (_juggle == null) _juggle = FindAnyObjectByType<MultiPlayerJuggleController>();
+        var partners = _juggle != null ? _juggle.Partners : null;
+        int index = partnerCount - 1;
+        if (partners == null || index < 0 || index >= partners.Count) return null;
+        return partners[index];
+    }
+
+    /// <summary>
+    /// The sprite the player actually sees. The dog's hierarchy also carries
+    /// disabled placeholder renderers (a Square and a Capsule) that come first
+    /// in hierarchy order, so "the first SpriteRenderer" is a box, not a dog.
+    /// </summary>
+    Sprite PrimaryDogSprite()
+    {
+        if (playerController == null) return null;
+
+        var renderers = playerController.PlayerRoot.GetComponentsInChildren<SpriteRenderer>(true);
+        Sprite fallback = null;
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            var sr = renderers[i];
+            if (sr == null || sr.sprite == null) continue;
+            if (sr.enabled && sr.gameObject.activeInHierarchy)
+                return sr.sprite;
+            if (fallback == null) fallback = sr.sprite;
+        }
+        return fallback;
+    }
+
+    Color PartnerIntroTint(int partnerCount)
+    {
+        if (_juggle == null) _juggle = FindAnyObjectByType<MultiPlayerJuggleController>();
+        return _juggle != null ? _juggle.PartnerAccent(partnerCount - 1) : Color.white;
+    }
+
+    static string ChallengerHeadline(int partnerCount)
+    {
+        // Line breaks are explicit: left to wrap on its own, "CHALLENGER!" splits
+        // mid-word on a narrow portrait panel.
+        string lead = partnerCount switch
+        {
+            1 => "NEW\nCHALLENGER!",
+            2 => "ANOTHER\nONE!",
+            _ => "DOG\nSTORM!",
+        };
+        return $"{lead}\n×{partnerCount + 1}";
+    }
+
+    IEnumerator ChallengerIntro(int partnerCount)
+    {
+        if (_partnerIntro == null || _introHeadline == null)
+        {
+            // No overlay in this UXML — the banner is the honest fallback.
+            yield return PartnerSpawnSpectacle(partnerCount);
+            yield break;
+        }
+
+        ShowIntroOverlay();
+
+        Sprite silhouette = partnerIntroSilhouette != null ? partnerIntroSilhouette : PrimaryDogSprite();
+        bool hasSilhouette = _introSilhouette != null && silhouette != null;
+        if (hasSilhouette)
+        {
+            _introSilhouette.style.backgroundImage = new StyleBackground(silhouette);
+            _introSilhouette.style.unityBackgroundImageTintColor = Color.black;
+            // Park BEFORE revealing: an element shown at its resting position
+            // for one frame reads as a flicker at the centre of the screen.
+            ParkIntroPiece(_introSilhouette, Pct(140f, 0f));
+            RevealIntroPiece(_introSilhouette);
+        }
+
+        _introHeadline.text = ChallengerHeadline(partnerCount);
+        ParkIntroPiece(_introHeadline, Pct(-140f, 0f));
+        RevealIntroPiece(_introHeadline);
+        ParkIntroPiece(_introBarTop, Pct(0f, -100f));
+        ParkIntroPiece(_introBarBottom, Pct(0f, 100f));
+
+        // Streak lanes: alternating heights and directions, staggered starts.
+        float[] streakTops = { 20f, 30f, 44f, 58f, 68f };
+        if (_introStreaks != null)
+            for (int i = 0; i < _introStreaks.Length; i++)
+                if (_introStreaks[i] != null)
+                    _introStreaks[i].style.top = Length.Percent(streakTops[i % streakTops.Length]);
+
+        _introTimeScaleOwned = true;
+        SetIntroTimeScale(challengerTimeScale);
+
+        // A first, smaller jolt as the bars clap shut — the big one is saved
+        // for the impact itself, so the moment has two beats, not one.
+        if (cameraHeightZoom != null) cameraHeightZoom.TriggerShake(0.14f, 0.18f);
+
+        var veil = new Color(0.03f, 0.02f, 0.06f, 0f);
+        // High enough that the background genuinely closes: the new dog is
+        // spawned before this intro runs, and at 0.42 you could watch it fly
+        // around behind the card that was still announcing it.
+        const float veilAlpha = 0.88f;
+
+        // ── charge: bars slam with overshoot, streaks whip across ─────────────
+        const float slamTime = 0.3f;
+        float t = 0f;
+        while (t < slamTime)
+        {
+            t += Time.unscaledDeltaTime;
+            float u = Mathf.Clamp01(t / slamTime);
+            float eased = 1f - Mathf.Pow(1f - u, 3f);
+            float slam = EaseOutBackIntro(u, 1.35f);   // bars overshoot a touch
+
+            if (_introBarTop != null) _introBarTop.style.translate = Pct(0f, Mathf.LerpUnclamped(-100f, 0f, slam));
+            if (_introBarBottom != null) _introBarBottom.style.translate = Pct(0f, Mathf.LerpUnclamped(100f, 0f, slam));
+            _introHeadline.style.translate = Pct(Mathf.Lerp(-140f, 0f, eased), 0f);
+            if (hasSilhouette)
+            {
+                _introSilhouette.style.translate = Pct(Mathf.Lerp(140f, 0f, eased), 0f);
+                // Charges in leaning forward, straightens as it arrives.
+                _introSilhouette.style.rotate = new Rotate(new Angle(Mathf.Lerp(-9f, 0f, eased), AngleUnit.Degree));
+            }
+
+            veil.a = veilAlpha * u;   // gameplay dims away behind the moment
+            _partnerIntro.style.backgroundColor = veil;
+
+            AnimateIntroStreaks(u);
+            yield return null;
+        }
+
+        // ── impact ────────────────────────────────────────────────────────────
+        if (cameraHeightZoom != null) cameraHeightZoom.TriggerShake(0.55f, 0.45f);
+        if (_uiConfetti != null) _uiConfetti.Burst();
+
+        // Hit-stop: one extra dip below the base slow-mo makes the frame BITE.
+        float hitStopScale = challengerTimeScale * 0.3f;
+        SetIntroTimeScale(hitStopScale);
+
+        if (_introShockwave != null)
+        {
+            _introShockwave.RemoveFromClassList("hidden");
+            _introShockwave.style.left = Length.Percent(50f);
+            _introShockwave.style.top = Length.Percent(42f);
+            _introShockwave.style.translate = new Translate(Length.Percent(-50f), Length.Percent(-50f));
+        }
+
+        // Flash + shockwave + colour reveal run together over one short window.
+        const float impactTime = 0.34f;
+        const float hitStopTime = 0.09f;
+        Color tint = PartnerIntroTint(partnerCount);
+        if (_screenFlash != null) _screenFlash.RemoveFromClassList("hidden");
+
+        float p2 = 0f;
+        while (p2 < impactTime)
+        {
+            p2 += Time.unscaledDeltaTime;
+            float u = Mathf.Clamp01(p2 / impactTime);
+
+            if (p2 >= hitStopTime && _introTimeScaleOwned && Mathf.Approximately(Time.timeScale, hitStopScale))
+                SetIntroTimeScale(challengerTimeScale);
+
+            if (_screenFlash != null)
+                _screenFlash.style.opacity = Mathf.Lerp(0.9f, 0f, u);
+
+            if (_introShockwave != null)
+            {
+                float ring = 0.2f + u * 2.6f;
+                _introShockwave.style.scale = new Scale(new Vector3(ring, ring, 1f));
+                _introShockwave.style.opacity = 0.9f * (1f - u);
+            }
+
+            if (hasSilhouette)
+            {
+                // The black shape takes the new dog's colour and pops — the
+                // silhouette resolving into an actual character.
+                float reveal = Mathf.Clamp01(u * 3f);
+                _introSilhouette.style.unityBackgroundImageTintColor = Color.Lerp(Color.black, tint, reveal);
+                float punch = 1f + 0.14f * Mathf.Sin(Mathf.Clamp01(u * 2f) * Mathf.PI);
+                _introSilhouette.style.scale = new Scale(new Vector3(punch, punch, 1f));
+            }
+
+            // Headline punches too, half a beat behind the silhouette.
+            float hp = 1f + 0.22f * Mathf.Sin(Mathf.Clamp01(u * 1.6f) * Mathf.PI);
+            _introHeadline.style.scale = new Scale(new Vector3(hp, hp, 1f));
+
+            yield return null;
+        }
+
+        if (_introTimeScaleOwned && Mathf.Approximately(Time.timeScale, hitStopScale))
+            SetIntroTimeScale(challengerTimeScale);
+        if (_screenFlash != null)
+        {
+            _screenFlash.AddToClassList("hidden");
+            _screenFlash.style.opacity = 1f;
+        }
+        if (_introShockwave != null) _introShockwave.AddToClassList("hidden");
+
+        // ── hold: breathing, never dead still ────────────────────────────────
+        const float holdTime = 0.62f;
+        float h = 0f;
+        while (h < holdTime)
+        {
+            h += Time.unscaledDeltaTime;
+            float w = h * 9f;
+            float sc = 1f + 0.035f * Mathf.Sin(w);
+            _introHeadline.style.scale = new Scale(new Vector3(sc, sc, 1f));
+            _introHeadline.style.rotate = new Rotate(new Angle(-3f + Mathf.Sin(w * 1.3f) * 1.8f, AngleUnit.Degree));
+            if (hasSilhouette)
+            {
+                float bob = 1f + 0.02f * Mathf.Sin(w * 1.15f + 1f);
+                _introSilhouette.style.scale = new Scale(new Vector3(bob, bob, 1f));
+            }
+            yield return null;
+        }
+
+        // ── out the way they came in, bars slightly staggered ────────────────
+        const float outTime = 0.26f;
+        const float barLag = 0.05f;
+        float o = 0f;
+        while (o < outTime + barLag)
+        {
+            o += Time.unscaledDeltaTime;
+            float u = Mathf.Clamp01(o / outTime);
+            float eased = u * u * u;
+            float uLag = Mathf.Clamp01((o - barLag) / outTime);
+            float easedLag = uLag * uLag * uLag;
+
+            if (_introBarTop != null) _introBarTop.style.translate = Pct(0f, Mathf.Lerp(0f, -100f, eased));
+            if (_introBarBottom != null) _introBarBottom.style.translate = Pct(0f, Mathf.Lerp(0f, 100f, easedLag));
+            _introHeadline.style.translate = Pct(Mathf.Lerp(0f, -140f, eased), 0f);
+            if (hasSilhouette) _introSilhouette.style.translate = Pct(Mathf.Lerp(0f, 140f, eased), 0f);
+
+            veil.a = veilAlpha * (1f - u);
+            _partnerIntro.style.backgroundColor = veil;
+            yield return null;
+        }
+
+        ReleaseIntroTimeScale();
+        HideIntroOverlay();
+    }
+
+    static float EaseOutBackIntro(float t, float overshoot)
+    {
+        float c3 = overshoot + 1f;
+        float x = t - 1f;
+        return 1f + c3 * x * x * x + overshoot * x * x;
+    }
+
+    /// <summary>
+    /// Streaks whip against the charge directions — right-to-left past the
+    /// headline, left-to-right past the silhouette — each on its own stagger,
+    /// gone by the moment of impact.
+    /// </summary>
+    void AnimateIntroStreaks(float u)
+    {
+        if (_introStreaks == null) return;
+
+        for (int i = 0; i < _introStreaks.Length; i++)
+        {
+            var streak = _introStreaks[i];
+            if (streak == null) continue;
+
+            float local = Mathf.Clamp01((u - i * 0.08f) / 0.6f);
+            bool leftward = i % 2 == 0;
+            float x = leftward
+                ? Mathf.Lerp(170f, -110f, local)
+                : Mathf.Lerp(-110f, 170f, local);
+            streak.style.translate = Pct(x, 0f);
+            // In fast, out fast, bright in the middle of its run.
+            streak.style.opacity = Mathf.Sin(local * Mathf.PI) * 0.8f;
+        }
     }
 
     static string PartnerMilestoneLabel(int partnerCount) => partnerCount switch
     {
-        1 => "DUO!",
-        2 => "TRIO!",
-        3 => "QUAD!",
-        4 => "QUINT!",
-        5 => "SIX!",
-        6 => "SEVEN!",
-        _ => $"{partnerCount + 1}-PACK!",
+        1 => "DOUBLE DOG!\nSCORE \u00d72",
+        2 => "TRIPLE DOG!\nSCORE \u00d73",
+        _ => $"DOG STORM!\nSCORE \u00d7{partnerCount + 1}",
     };
 
-    static string PartnerMilestoneClass(int partnerCount) => partnerCount switch
-    {
-        1 => "ms-3",
-        2 => "ms-4",
-        3 => "ms-4",
-        _ => "ms-5",
-    };
+    static string PartnerMilestoneClass(int partnerCount) => "ms-5";
 
     // 6-tier escalation used by both live counter & landing popup.
     static string TierForFlips(int flips)
@@ -1348,8 +2437,11 @@ public class CrazyPanDogUIController : MonoBehaviour
 
         if (!info.IsAirborne)
         {
-            _liveWrap.AddToClassList("hidden");
-            HideMilestone();
+            if (!_bubbleTallyActive)
+            {
+                _liveWrap.AddToClassList("hidden");
+                HideMilestone();
+            }
             _lastLiveFlipFloor = -1;
             return;
         }
@@ -1365,17 +2457,13 @@ public class CrazyPanDogUIController : MonoBehaviour
         ApplyTier(_liveAuraOuter, tier);
         ApplyTier(_meterFill, tier);
 
-        if (_meterFill != null)
-        {
-            float pct = Mathf.Clamp01(info.ProgressTowardNextFlip) * 100f;
-            _meterFill.style.width = new Length(pct, LengthUnit.Percent);
-        }
+        UpdateFlipRing(Mathf.Clamp01(info.ProgressTowardNextFlip), tier);
 
         bool incremented = n > _lastLiveFlipFloor && (_lastLiveFlipFloor >= 0 || n >= 1);
         if (incremented)
         {
             if (_punchRoutine != null) StopCoroutine(_punchRoutine);
-            _punchRoutine = StartCoroutine(PunchLabelRoutine(n));
+            _punchRoutine = StartCoroutine(PunchLabelRoutine(_liveLabel, n));
 
             if (TryGetCrossedMilestone(Mathf.Max(0, _lastLiveFlipFloor), n, out string word, out string cls))
                 TriggerMilestone(word, cls);
@@ -1393,44 +2481,87 @@ public class CrazyPanDogUIController : MonoBehaviour
         return _cachedCam;
     }
 
+    /// <summary>
+    /// The bubble rides beside the PRIMARY dog at a constant screen offset. It
+    /// used to blend between a height-space anchor and a "dock onto the lens"
+    /// offset (with a 2x panel-size compensation) — with several dogs the lens
+    /// toggles constantly as dogs cross the frame edge, which pumped the
+    /// bubble's size and position every few seconds.
+    /// </summary>
     void UpdateLiveCounterPlacement()
     {
         if (_worldFlipComboTransform == null) return;
 
-        bool lensActive = IsMagnifyingLensVisible();
-        float targetBlend = lensActive ? 1f : 0f;
-        float blendSpeed = liveCounterLensOffsetBlendSeconds > 0f
-            ? Time.deltaTime / liveCounterLensOffsetBlendSeconds
-            : 1f;
-        _flipComboOffsetBlend = Mathf.MoveTowards(_flipComboOffsetBlend, targetBlend, blendSpeed);
+        var cam = Camera.main;
+        if (cam == null || !cam.orthographic) return;
 
-        if (lensActive && !_lensOffsetReferenceCaptured)
+        // Same rule as the partner bubbles: when this counter's dog is off
+        // screen (edge marker showing), the counter goes with it.
+        if (_liveWrap != null)
         {
-            _lensOffsetReferenceZoomRatio = Mathf.Max(0.001f, GetLensZoomRatio());
-            _lensOffsetReferenceCaptured = true;
-        }
-        else if (!lensActive)
-        {
-            _lensOffsetReferenceCaptured = false;
+            bool hide = _gameOverOpen
+                || (playerController != null && OffscreenDogIndicators.IsMarked(playerController));
+            _liveWrap.style.display = hide ? (StyleEnum<DisplayStyle>)DisplayStyle.None : StyleKeyword.Null;
         }
 
-        Vector3 scaledLensOffset = ComputeScaledLensWorldOffset();
-        Vector3 offset = Vector3.Lerp(liveCounterWorldOffset, scaledLensOffset, _flipComboOffsetBlend);
-        _worldFlipComboTransform.position =
-            new Vector3(0f, GameplayEventBus.HeightAbovePlaySurface, 0f) + offset;
+        float halfW = cam.orthographicSize * cam.aspect;
+        float halfH = cam.orthographicSize;
+        Vector3 c = cam.transform.position;
+
+        // Anchor on the primary dog's physics centre (the body transform
+        // wobbles with rotation); fall back to height-space if it is gone.
+        Vector2 anchor;
+        var rb = playerController != null ? playerController.GetComponent<Rigidbody2D>() : null;
+        anchor = rb != null
+            ? rb.worldCenterOfMass
+            : new Vector2(c.x, GameplayEventBus.HeightAbovePlaySurface);
+
+        _liveCounterSide = ComboSide(anchor.x, c.x, halfW, _liveCounterSide);
+        _liveCounterArcU = ComboArcProgress(
+            playerController, rb,
+            ref _liveCounterLaunchVy, ref _liveCounterPrevVy, ref _liveCounterApexHeight,
+            _liveCounterArcU, _liveCounterBurstHoldUntil, ref _liveCounterWasHeld);
+        Vector2 orbit = ComboOrbitOffset(_liveCounterArcU, _liveCounterSide, halfH);
+
+        // No frustum clamping: clamping moves the bubble relative to its dog,
+        // which is exactly the varying gap this orbit exists to remove. The
+        // counter is hidden anyway once its dog leaves the frame.
+        Vector3 pos = new Vector3(
+            anchor.x + orbit.x,
+            anchor.y + orbit.y,
+            liveCounterWorldOffset.z);
+
+        // While the dog is shown inside a fused lens bubble, orbiting the dog
+        // means orbiting INTO the glass. The counter docks beside the fused
+        // bubble instead, at the height of this dog's band.
+        pos = DockAtFusedBubble(playerController, c.x, pos);
+
+        _worldFlipComboTransform.position = pos;
         _worldFlipComboTransform.rotation = Quaternion.identity;
 
-        UpdateFlipComboLensVisuals(lensActive);
+        UpdateFlipComboLensVisuals(IsMagnifyingLensVisible());
     }
 
-    Vector3 ComputeScaledLensWorldOffset()
+    /// <summary>
+    /// If this dog is currently displayed inside a fused lens bubble, its
+    /// combo counter belongs beside that bubble — at its band's height, on the
+    /// side facing the screen centre — not orbiting a dog that is visually
+    /// inside the glass (where it sat ON the bubble and read as clutter).
+    /// </summary>
+    Vector3 DockAtFusedBubble(PlayerController dog, float camX, Vector3 fallback)
     {
-        float zoomScale = GetLensZoomRatio() / _lensOffsetReferenceZoomRatio;
-        Vector3 delta = liveCounterLensWorldOffset - liveCounterWorldOffset;
-        return liveCounterWorldOffset + new Vector3(
-            delta.x * zoomScale,
-            delta.y * zoomScale,
-            delta.z);
+        var lens = MagnifiyingLens.ForDog(dog);
+        if (lens == null ||
+            !lens.TryGetFusedBadgeAnchor(
+                out Vector2 fc, out float fr, out float side, out int slot, out int slots))
+            return fallback;
+
+        // Spread wide enough that two counters sharing a side never touch —
+        // their auras are fat — and pushed out far enough to clear the rim.
+        return new Vector3(
+            fc.x + side * fr * 1.45f,
+            fc.y + fr * (((slot + 0.5f) / slots) * 2f - 1f) * 1.05f,
+            fallback.z);
     }
 
     float GetLensZoomRatio()
@@ -1487,33 +2618,761 @@ public class CrazyPanDogUIController : MonoBehaviour
         Camera cam = ResolveCamera();
         if (cam == null || !cam.orthographic) return;
 
-        float scaleFactor = ComputeFlipComboScreenSizeScale(cam);
+        float scaleFactor = ComputeFlipComboScreenSizeScale();
         if (scaleFactor <= 0f) return;
 
-        _worldFlipComboTransform.localScale = _flipComboBaseScale * scaleFactor;
+        // Same partnerComboScale as the partner bubbles — the primary counter
+        // ran un-shrunk for no reason and dwarfed the others.
+        _worldFlipComboTransform.localScale = _flipComboBaseScale * scaleFactor * partnerComboScale;
     }
 
-    float ComputeFlipComboScreenSizeScale(Camera cam)
+    // ───────── per-dog combo bubbles (partners) ─────────
+    //
+    // Every partner dog carries its OWN counter showing only its own spins,
+    // tinted with the dog's accent colour. Reuses the FlipComboWorld tree but
+    // drives only label + auras — meter, milestones and punch stay exclusive
+    // to the primary counter.
+
+    class PartnerComboBubble
+    {
+        public PlayerController Dog;
+        public Transform Root;
+        public UIDocument Doc;
+        public VisualElement Wrap;
+        public VisualElement AuraInner, AuraOuter;
+        public Label Label;
+        public VisualElement Stack;
+        public readonly System.Collections.Generic.List<VisualElement> RingDots = new();
+        public int LastFlips = -1;
+        public bool Tinted;
+        public Coroutine Punch;
+
+        /// <summary>Smoothed progress (0..1) along the jump arc.</summary>
+        public float ArcU;
+        public float LaunchVy;
+        public float PrevVy;
+        public float ApexHeight;
+        public float BurstHoldUntil;
+        public bool WasHeld;
+
+        /// <summary>
+        /// UIDocument panels build a frame late AND rebuild their root tree
+        /// after initialisation — cached refs then point into the discarded
+        /// tree (writes vanish, the live tree shows UXML defaults). Re-query
+        /// whenever the cached label is detached from a panel.
+        /// </summary>
+        public bool EnsureRefs()
+        {
+            if (Label != null && Label.panel != null) return true;
+            var root = Doc != null ? Doc.rootVisualElement : null;
+            if (root == null) return false;
+
+            Tinted = false;   // fresh elements need the accent again
+            LastFlips = -1;   // ...and the label rewritten
+
+            Wrap = root.Q<VisualElement>("live-flip-wrap");
+            AuraInner = root.Q<VisualElement>("live-flip-aura");
+            AuraOuter = root.Q<VisualElement>("live-flip-aura-outer");
+            Label = root.Q<Label>("live-flip-label");
+            Stack = root.Q<VisualElement>("live-flip-stack");
+            RingDots.Clear();   // old dots died with the discarded tree
+            root.Q<VisualElement>("live-flip-meter")?.AddToClassList("hidden");
+            root.Q<Label>("live-flip-milestone")?.AddToClassList("hidden");
+            root.Q<Label>("combo-dogs-chip")?.AddToClassList("hidden");
+            Wrap?.RemoveFromClassList("hidden");
+            return Label != null;
+        }
+    }
+
+    readonly System.Collections.Generic.List<PartnerComboBubble> _partnerBubbles = new();
+
+    void SyncPartnerComboBubbles()
+    {
+        if (_juggle == null) _juggle = FindAnyObjectByType<MultiPlayerJuggleController>();
+        var partners = _juggle != null ? _juggle.Partners : null;
+        int wanted = partners != null ? partners.Count : 0;
+
+        // Retire bubbles whose dog is gone (run reset destroys partners).
+        for (int i = _partnerBubbles.Count - 1; i >= 0; i--)
+        {
+            if (i >= wanted || partners[i] == null || _partnerBubbles[i].Dog != partners[i])
+            {
+                if (_partnerBubbles[i].Root != null)
+                    Destroy(_partnerBubbles[i].Root.gameObject);
+                _partnerBubbles.RemoveAt(i);
+            }
+        }
+
+        var cam = Camera.main;
+        if (cam == null || !cam.orthographic) return;
+
+        for (int i = 0; i < wanted; i++)
+        {
+            var dog = partners[i];
+            if (dog == null) continue;
+
+            if (i >= _partnerBubbles.Count)
+            {
+                var bubble = CreatePartnerComboBubble(dog);
+                if (bubble == null) return; // panel settings/tree missing
+                _partnerBubbles.Add(bubble);
+            }
+
+            UpdatePartnerComboBubble(_partnerBubbles[i], i, cam);
+        }
+    }
+
+    PartnerComboBubble CreatePartnerComboBubble(PlayerController dog)
+    {
+        if (flipComboWorldTree == null)
+            flipComboWorldTree = Resources.Load<VisualTreeAsset>("UI/FlipComboWorld");
+        if (flipComboPanelSettings == null || flipComboWorldTree == null) return null;
+
+        var go = new GameObject("PartnerFlipCombo");
+        var doc = go.AddComponent<UIDocument>();
+        doc.panelSettings = flipComboPanelSettings;
+        doc.visualTreeAsset = flipComboWorldTree;
+        doc.sortingOrder = -5;
+        ConfigureWorldSpacePanel(doc, 600f, 400f);
+
+        var bubble = new PartnerComboBubble { Dog = dog, Root = go.transform, Doc = doc };
+        bubble.EnsureRefs();
+        return bubble;
+    }
+
+    void UpdatePartnerComboBubble(PartnerComboBubble b, int index, Camera cam)
+    {
+        if (b.Root == null) return;
+
+        bool show = GameStarted && !_gameOverOpen && b.Dog != null && !b.Dog.HasFallen
+            && !OffscreenDogIndicators.IsMarked(b.Dog);
+        b.Root.gameObject.SetActive(show);
+        if (!show) return;
+
+        if (!b.EnsureRefs()) return;
+
+        // Identical design to the primary counter: same tier classes drive
+        // aura scale/opacity and label size (the growth), same punch on every
+        // new flip. Only the aura HUE is overridden with the dog's accent —
+        // inline background-color wins over the tier palette while the tier's
+        // opacity/scale keep animating.
+        int flips = b.Dog.CurrentAirborneFlips;
+        string tier = TierForFlips(flips);
+        ApplyTier(b.Label, tier);
+        ApplyTier(b.AuraInner, tier);
+        ApplyTier(b.AuraOuter, tier);
+
+        if (!b.Tinted && _juggle != null && b.AuraInner != null)
+        {
+            Color accent = _juggle.PartnerAccent(index);
+            b.AuraInner.style.backgroundColor = new Color(accent.r, accent.g, accent.b, 0.85f);
+            if (b.AuraOuter != null)
+                b.AuraOuter.style.backgroundColor = new Color(accent.r, accent.g, accent.b, 0.45f);
+            b.Tinted = true;
+        }
+
+        if (flips != b.LastFlips && b.Label != null)
+        {
+            b.Label.text = flips > 0 ? "x" + flips : string.Empty;
+            if (flips > b.LastFlips && b.LastFlips >= 0 && flips >= 1)
+            {
+                if (b.Punch != null) StopCoroutine(b.Punch);
+                b.Punch = StartCoroutine(PunchLabelRoutine(b.Label, flips));
+            }
+            b.LastFlips = flips;
+        }
+
+        UpdateRingDots(b.Stack, b.RingDots, b.Dog.CurrentFlipProgress);
+
+        float halfW = cam.orthographicSize * cam.aspect;
+        float halfH = cam.orthographicSize;
+        Vector3 c = cam.transform.position;
+
+        var rb = b.Dog.GetComponent<Rigidbody2D>();
+        Vector2 anchor = rb != null ? rb.worldCenterOfMass : (Vector2)b.Dog.transform.position;
+
+        // Dogs left of the primary carry their bubble on their LEFT side —
+        // keeps every bubble on the outside of the pack instead of piling
+        // toward the middle.
+        float mainX = playerController != null ? playerController.PlayerRoot.position.x : c.x;
+        float side = b.Dog.PlayerRoot.position.x < mainX ? -1f : 1f;
+
+        b.ArcU = ComboArcProgress(
+            b.Dog, rb,
+            ref b.LaunchVy, ref b.PrevVy, ref b.ApexHeight,
+            b.ArcU, b.BurstHoldUntil, ref b.WasHeld);
+        Vector2 orbit = ComboOrbitOffset(b.ArcU, side, halfH);
+
+        float scaleFactor = Mathf.Max(0.001f, ComputeFlipComboScreenSizeScale()) * partnerComboScale;
+        Vector3 pos = new Vector3(
+            anchor.x + orbit.x,
+            anchor.y + orbit.y,
+            liveCounterWorldOffset.z);
+
+        // Docked beside the fused bubble while this dog rides inside it.
+        pos = DockAtFusedBubble(b.Dog, c.x, pos);
+
+        b.Root.position = pos;
+        b.Root.rotation = Quaternion.identity;
+        b.Root.localScale = Vector3.one * scaleFactor;
+    }
+
+    // ───────── combo banking (THPS-style: land clean to bank your spins) ─────────
+    //
+    // Every clean landing converts that dog's spins into score and visibly
+    // flies it into the static panel; a crash forfeits the unbanked spins.
+    // bank = flips × 10 × (1 + arcHeight/100) × (perfect ? 2 : 1) × dogs.
+
+    int _comboBankTotal;
+    int _bankedPeak;    // what the MAX row currently displays
+    int _queuedPeak;    // highest peak already promised to a queued tally
+    float _comboBankShown;
+    int _lastShownBank = -1;
+    float _bankPulse;
+    int _lastMultShown = -1;
+    float _multPop;
+    Coroutine _multSlam;
+    Label _gameOverComboLine;
+
+    public int ComboBankTotal => _comboBankTotal;
+
+    /// <summary>Keeps the headline short — six raw digits crashed into the metre display.</summary>
+    static string FormatBank(int v) =>
+        v < 10000 ? v.ToString("0000")
+        : v < 1000000 ? (v / 1000f).ToString("0.0") + "K"
+        : (v / 1000000f).ToString("0.00") + "M";
+
+    void HandleComboBanking(TrampolineLandingInfo info)
+    {
+        if (info.Dog == null || info.Dog.AttractMode) return;
+        int flips = info.CompletedFullFlips;
+        if (flips < 1) return;
+
+        // A botched landing still forfeits the arc's spins — but silently. The
+        // "-xN LOST" callout only rubbed it in; the missing tally says it.
+        if (!info.WasCleanLanding) return;
+
+        StartCoroutine(BurstDogBubble(info.Dog));
+
+        // Bayonetta verse tally: the landing posts plain additive lines
+        // (FLIPS, HÖHE, PERFEKT ×2), which then drain one by one into the
+        // total. Jobs queue up, so two dogs landing back to back never mix.
+        // The height contribution is the gain over the peak already banked —
+        // banking a different number (this arc's height) is exactly what made
+        // the score feel arbitrary. _bankedPeak only moves when the chip lands
+        // (see TallyOne), so the MAX row stays put until then.
+        // Gains are measured against the QUEUED peak so two landings in quick
+        // succession cannot each claim the same climb; the displayed
+        // _bankedPeak follows later, when each chip actually lands.
+        int peakNow = Mathf.RoundToInt(_runPeakHeight);
+        int heightGain = Mathf.Max(0, peakNow - _queuedPeak);
+        if (heightGain > 0) _queuedPeak = peakNow;
+
+        _tallyQueue.Enqueue(new TallyJob
+        {
+            Dog = info.Dog,
+            NewPeak = peakNow,
+            Flips = flips,
+            FlipsPts = flips * 10,
+            HeightPts = heightGain,
+            Perfect = info.WasPerfectLanding,
+            Dogs = Mathf.Max(1, _maxDogsThisRun),
+        });
+        if (_tallyRunner == null)
+            _tallyRunner = StartCoroutine(TallyRunner());
+    }
+
+    struct TallyJob
+    {
+        public PlayerController Dog;
+        public int NewPeak;
+        public int Flips;
+        public int FlipsPts;
+        public int HeightPts;
+        public bool Perfect;
+        public int Dogs;
+    }
+
+    readonly System.Collections.Generic.Queue<TallyJob> _tallyQueue = new();
+    Coroutine _tallyRunner;
+    Label _ledgerFlips, _ledgerBest;
+
+    /// <summary>
+    /// Height is blue everywhere — the MAX row, the metre display it flies out
+    /// of, and every chip carrying height. One colour per currency is what
+    /// makes the two streams tellable apart mid-flight.
+    /// </summary>
+    static readonly Color HeightBlue = new Color(0.55f, 0.85f, 1f);
+
+    /// <summary>
+    /// Ledger rows share the HUD's pill language (dark scrim, rounded, tinted
+    /// caption) instead of bare floating text.
+    /// </summary>
+    Label EnsureLedgerRow(ref Label row, string caption, Color tint, float fontSize = 15f)
+    {
+        if (row != null && row.panel != null) return row;
+        if (_comboPanelRows == null) return null;
+
+        row = new Label(caption);
+        row.pickingMode = PickingMode.Ignore;
+        var rs = row.style;
+        rs.unityFontStyleAndWeight = FontStyle.Bold;
+        rs.fontSize = fontSize;
+        rs.color = tint;
+        rs.unityTextAlign = TextAnchor.MiddleRight;
+        rs.letterSpacing = 1f;
+        rs.textShadow = new TextShadow { offset = new Vector2(1, 1), blurRadius = 0, color = new Color(0, 0, 0, 0.55f) };
+        rs.backgroundColor = new Color(24f / 255f, 20f / 255f, 34f / 255f, 0.5f);
+        rs.borderTopLeftRadius = rs.borderTopRightRadius =
+            rs.borderBottomLeftRadius = rs.borderBottomRightRadius = 8f;
+        rs.paddingLeft = rs.paddingRight = 8f;
+        rs.paddingTop = rs.paddingBottom = 1f;
+        rs.marginTop = 3f;
+        rs.alignSelf = Align.FlexEnd;
+        _comboPanelRows.Add(row);
+        return row;
+    }
+
+    /// <summary>
+    /// A flying number chip — the visible Bayonetta motion. Everything that
+    /// changes a counter travels there as a chip first: flips from the burst
+    /// bubble, height from the metre display, and each ledger line up into
+    /// the total.
+    /// </summary>
+    IEnumerator FlyChip(string text, Color color, Vector2 from, VisualElement target, float dur, float fontSize)
+    {
+        var root = _ui != null ? _ui.rootVisualElement : null;
+        if (root == null || target == null) yield break;
+
+        var chip = new Label(text);
+        chip.pickingMode = PickingMode.Ignore;
+        chip.AddToClassList(FlyChipClass);   // so a run that ends mid-flight can sweep it up
+        var cs = chip.style;
+        cs.position = Position.Absolute;
+        cs.unityFontStyleAndWeight = FontStyle.Bold;
+        cs.fontSize = fontSize;
+        cs.color = color;
+        cs.textShadow = new TextShadow { offset = new Vector2(2, 2), blurRadius = 0, color = new Color(0, 0, 0, 0.6f) };
+        root.Add(chip);
+
+        float t = 0f;
+        while (t < dur)
+        {
+            t += Time.unscaledDeltaTime;
+            float u = Mathf.Clamp01(t / dur);
+            float e = u * u * (3f - 2f * u);
+            Vector2 end = target.worldBound.center;
+            Vector2 pos = Vector2.Lerp(from, end, e);
+            pos.y -= Mathf.Sin(u * Mathf.PI) * 36f;
+            cs.left = pos.x;
+            cs.top = pos.y;
+            float sc = Mathf.Lerp(1.15f, 0.85f, e);
+            cs.scale = new Scale(new Vector3(sc, sc, 1f));
+            yield return null;
+        }
+        root.Remove(chip);
+    }
+
+    Vector2 PanelPosOfWorld(Vector3 worldPos)
+    {
+        var root = _ui != null ? _ui.rootVisualElement : null;
+        var cam = Camera.main;
+        if (root == null || cam == null) return Vector2.zero;
+        Vector3 sp = cam.WorldToScreenPoint(worldPos);
+        return RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(sp.x, Screen.height - sp.y));
+    }
+
+    Vector2 DogBubblePanelPos(PlayerController dog)
+    {
+        if (dog == playerController && _worldFlipComboTransform != null)
+            return PanelPosOfWorld(_worldFlipComboTransform.position);
+        foreach (var b in _partnerBubbles)
+            if (b.Dog == dog && b.Root != null)
+                return PanelPosOfWorld(b.Root.position);
+        return PanelPosOfWorld(dog != null ? dog.transform.position : Vector3.zero);
+    }
+
+    IEnumerator TallyRunner()
+    {
+        while (_tallyQueue.Count > 0)
+        {
+            var job = _tallyQueue.Dequeue();
+            yield return TallyOne(job);
+        }
+        _tallyRunner = null;
+    }
+
+    IEnumerator TallyOne(TallyJob job)
+    {
+        var fRow = EnsureLedgerRow(ref _ledgerFlips, "FLIPS", new Color(1f, 0.85f, 0.4f));
+        var bRow = EnsureLedgerRow(ref _ledgerBest, "MAX", HeightBlue);
+        if (fRow == null)
+        {
+            _comboBankTotal += (job.FlipsPts + job.HeightPts) * (job.Perfect ? 2 : 1) * job.Dogs;
+            yield break;
+        }
+
+        // The landing's flips fly out of the burst bubble INTO the FLIPS row,
+        // and a new best height flies over from the metre display on the left
+        // into the MAX row. The travel teaches what each row means, which is
+        // why the captions can stay this short.
+        Coroutine heightTrip = null;
+        if (job.HeightPts > 0 && bRow != null && _altitudeLabel != null && _altitudeLabel.panel != null)
+        {
+            heightTrip = StartCoroutine(FlyChip(
+                // Leaves the white metre display, so it travels white — it
+                // only takes on the MAX row's blue once it has arrived.
+                _runPeakHeight.ToString("F0") + "m", new Color(0.82f, 0.92f, 1f),
+                _altitudeLabel.worldBound.center, bRow, 0.45f, 24f));
+        }
+
+        yield return FlyChip("+" + job.Flips, new Color(1f, 0.85f, 0.4f),
+            DogBubblePanelPos(job.Dog), fRow, 0.4f, 24f);
+        if (heightTrip != null) yield return heightTrip;
+
+        // Hand-over: the row adopts the new peak exactly when the chip lands.
+        if (job.HeightPts > 0) _bankedPeak = job.NewPeak;
+
+        float t = 0f;
+        const float popDur = 0.15f;
+        while (t < popDur)
+        {
+            t += Time.unscaledDeltaTime;
+            float u = Mathf.Clamp01(t / popDur);
+            float sc = Mathf.Lerp(1.3f, 1f, u);
+            fRow.style.scale = new Scale(new Vector3(sc, sc, 1f));
+            if (job.HeightPts > 0 && bRow != null) bRow.style.scale = new Scale(new Vector3(sc, sc, 1f));
+            yield return null;
+        }
+
+        // Perfect landing: a pink ×2 GATE appears beside the pills. Every chip
+        // passes through it on the way up and visibly doubles there — the
+        // bonus is a checkpoint in the motion, not a caption in the stack.
+        if (job.Perfect)
+            ShowPerfectGate(fRow, bRow != null ? bRow : fRow);
+
+        yield return WaitUnscaled(0.25f);
+
+        if (job.Perfect)
+            yield return DrainBothThroughGate(fRow, bRow != null ? bRow : fRow, job);
+        else
+        {
+            yield return DrainRow(fRow, job.FlipsPts, false, job.Dogs, new Color(1f, 0.82f, 0.3f));
+            if (job.HeightPts > 0 && bRow != null)
+                yield return DrainRow(bRow, job.HeightPts, false, job.Dogs, HeightBlue);
+        }
+
+        if (job.Perfect)
+            yield return HidePerfectGate();
+    }
+
+    Label _perfectGate;
+    Vector2 _gateCenter;
+
+    void ShowPerfectGate(VisualElement rowA, VisualElement rowB)
+    {
+        var root = _ui != null ? _ui.rootVisualElement : null;
+        if (root == null) return;
+
+        if (_perfectGate == null || _perfectGate.panel == null)
+        {
+            _perfectGate = new Label("\u00d72");
+            _perfectGate.pickingMode = PickingMode.Ignore;
+            var gs = _perfectGate.style;
+            gs.position = Position.Absolute;
+            gs.unityFontStyleAndWeight = FontStyle.Bold;
+            gs.fontSize = 26f;
+            gs.color = new Color(1f, 0.45f, 0.8f);
+            gs.fontSize = 30f;
+            gs.textShadow = new TextShadow { offset = new Vector2(1, 1), blurRadius = 0, color = new Color(0, 0, 0, 0.6f) };
+            root.Add(_perfectGate);
+        }
+
+        // Left of the pill column, on the midline between the two pills.
+        var a = rowA.worldBound;
+        var b = rowB.worldBound;
+        float x = Mathf.Min(a.xMin, b.xMin) - 58f;
+        float midY = (a.center.y + b.center.y) * 0.5f;
+        _perfectGate.style.left = x;
+        _perfectGate.style.top = midY - 22f;   // label is top-anchored
+
+        // Chips aim at this remembered point: worldBound is still stale in the
+        // frame the gate gets positioned, which sent them to the wrong spot.
+        _gateCenter = new Vector2(x + 22f, midY);
+        _perfectGate.style.display = DisplayStyle.Flex;
+        _perfectGate.style.opacity = 1f;
+        _perfectGate.style.scale = new Scale(new Vector3(1.4f, 1.4f, 1f));
+        StartCoroutine(GatePopIn());
+    }
+
+    IEnumerator GatePopIn()
+    {
+        float t = 0f;
+        while (t < 0.15f && _perfectGate != null)
+        {
+            t += Time.unscaledDeltaTime;
+            float u = Mathf.Clamp01(t / 0.15f);
+            float sc = Mathf.Lerp(1.4f, 1f, u);
+            _perfectGate.style.scale = new Scale(new Vector3(sc, sc, 1f));
+            yield return null;
+        }
+    }
+
+    IEnumerator HidePerfectGate()
+    {
+        if (_perfectGate == null) yield break;
+        float t = 0f;
+        while (t < 0.18f)
+        {
+            t += Time.unscaledDeltaTime;
+            _perfectGate.style.opacity = 1f - Mathf.Clamp01(t / 0.18f);
+            yield return null;
+        }
+        _perfectGate.style.display = DisplayStyle.None;
+        _perfectGate.style.opacity = 1f;
+    }
+
+    /// <summary>
+    /// Perfect landing: BOTH chips fly into the gate, merge into one sum
+    /// there, double with a pop, and travel on as a single doubled chip.
+    /// </summary>
+    IEnumerator DrainBothThroughGate(Label flipsRow, Label heightRow, TallyJob job)
+    {
+        var root = _ui != null ? _ui.rootVisualElement : null;
+        int sum = job.FlipsPts + job.HeightPts;
+        int gain = sum * 2 * job.Dogs;
+        if (root == null || _comboPanelTotal == null || _perfectGate == null || _perfectGate.panel == null)
+        {
+            _comboBankTotal += gain;
+            _bankPulse = Mathf.Max(_bankPulse, 1f);
+            yield break;
+        }
+
+        Vector2 gate = _gateCenter;
+
+        // Both chips are individually readable: distinct row colours, and they
+        // park on OPPOSITE sides of the gate instead of landing on the same
+        // pixel — stacked on one point they merged instantly and looked like a
+        // single pre-summed chip.
+        var a = MakeChip(root, "+" + job.FlipsPts, new Color(1f, 0.82f, 0.3f));
+        Vector2 slotA = gate + new Vector2(-6f, -26f);
+
+        bool hasHeight = job.HeightPts > 0;
+        Label b = null;
+        Vector2 slotB = gate + new Vector2(-6f, 26f);
+        if (hasHeight)
+            b = MakeChip(root, "+" + job.HeightPts, HeightBlue);
+
+        var moveA = StartCoroutine(MoveChip(a, flipsRow.worldBound.center, slotA, 0.3f));
+        if (hasHeight)
+            yield return MoveChip(b, heightRow.worldBound.center, slotB, 0.3f);
+        yield return moveA;
+
+        // Beat with BOTH visible, flanking the gate.
+        yield return WaitUnscaled(0.22f);
+
+        // They slide into the gate and become one sum.
+        var closeA = StartCoroutine(MoveChip(a, slotA, gate, 0.16f));
+        if (hasHeight)
+            yield return MoveChip(b, slotB, gate, 0.16f);
+        yield return closeA;
+
+        if (hasHeight) root.Remove(b);
+        a.text = "+" + sum;
+        a.style.color = new Color(1f, 0.95f, 0.75f);
+        yield return WaitUnscaled(0.12f);
+
+        // …and the gate doubles it.
+        a.text = "+" + (sum * 2) + (job.Dogs > 1 ? "  \u00d7" + job.Dogs : "");
+        a.style.color = new Color(1f, 0.55f, 0.85f);
+        a.style.fontSize = 34f;
+        if (job.Dogs > 1) _multPop = 1f;
+        StartCoroutine(GatePopIn());
+        yield return WaitUnscaled(0.14f);
+
+        yield return MoveChip(a, gate, _comboPanelTotal.worldBound.center, 0.3f);
+        root.Remove(a);
+
+        _comboBankTotal += gain;
+        _bankPulse = Mathf.Max(_bankPulse, 1.5f);
+    }
+
+    Label MakeChip(VisualElement root, string text, Color color)
+    {
+        var chip = new Label(text);
+        chip.pickingMode = PickingMode.Ignore;
+        chip.AddToClassList(FlyChipClass);   // so a run that ends mid-flight can sweep it up
+        var cs = chip.style;
+        cs.position = Position.Absolute;
+        cs.unityFontStyleAndWeight = FontStyle.Bold;
+        cs.fontSize = 26f;
+        cs.color = color;
+        cs.textShadow = new TextShadow { offset = new Vector2(2, 2), blurRadius = 0, color = new Color(0, 0, 0, 0.6f) };
+        root.Add(chip);
+        return chip;
+    }
+
+    /// <summary>
+    /// The landing's worth detaches at its pill and flies into the total.
+    /// </summary>
+    IEnumerator DrainRow(Label row, int pts, bool perfect, int dogs, Color tint)
+    {
+        int gain = pts * (perfect ? 2 : 1) * dogs;
+        Vector2 from = row.worldBound.center;
+        if (dogs > 1) _multPop = 1f;
+
+        var root = _ui != null ? _ui.rootVisualElement : null;
+        if (root == null || _comboPanelTotal == null)
+        {
+            _comboBankTotal += gain;
+            yield break;
+        }
+
+        var chip = new Label("+" + pts);
+        chip.pickingMode = PickingMode.Ignore;
+        chip.AddToClassList(FlyChipClass);   // so a run that ends mid-flight can sweep it up
+        var cs = chip.style;
+        cs.position = Position.Absolute;
+        cs.unityFontStyleAndWeight = FontStyle.Bold;
+        cs.fontSize = 26f;
+        cs.color = tint;
+        cs.textShadow = new TextShadow { offset = new Vector2(2, 2), blurRadius = 0, color = new Color(0, 0, 0, 0.6f) };
+        root.Add(chip);
+
+        if (perfect && _perfectGate != null && _perfectGate.panel != null)
+        {
+            // Leg 1: into the gate.
+            yield return MoveChip(chip, from, _gateCenter, 0.22f);
+
+            // The doubling moment: value flips, chip turns pink, gate kicks.
+            chip.text = "+" + (pts * 2) + (dogs > 1 ? "  \u00d7" + dogs : "");
+            cs.color = new Color(1f, 0.55f, 0.85f);
+            StartCoroutine(GatePopIn());
+
+            // Leg 2: up into the total.
+            yield return MoveChip(chip, _gateCenter, _comboPanelTotal.worldBound.center, 0.28f);
+        }
+        else
+        {
+            if (dogs > 1) chip.text = "+" + pts + "  \u00d7" + dogs;
+            yield return MoveChip(chip, from, _comboPanelTotal.worldBound.center, 0.3f);
+        }
+        root.Remove(chip);
+
+        _comboBankTotal += gain;
+        _bankPulse = Mathf.Max(_bankPulse, 1f);
+    }
+
+    IEnumerator MoveChip(Label chip, Vector2 from, Vector2 to, float dur)
+    {
+        float t = 0f;
+        while (t < dur)
+        {
+            t += Time.unscaledDeltaTime;
+            float u = Mathf.Clamp01(t / dur);
+            float e = u * u * (3f - 2f * u);
+            Vector2 pos = Vector2.Lerp(from, to, e);
+            pos.y -= Mathf.Sin(u * Mathf.PI) * 22f;
+            chip.style.left = pos.x;
+            chip.style.top = pos.y;
+            yield return null;
+        }
+    }
+
+    static IEnumerator WaitUnscaled(float seconds)
+    {
+        float t = 0f;
+        while (t < seconds) { t += Time.unscaledDeltaTime; yield return null; }
+    }
+
+    /// <summary>
+    /// The dog's own combo bubble POPS on landing — it is the vessel whose
+    /// contents fly into the bank, so it visibly bursts open.
+    /// </summary>
+    IEnumerator BurstDogBubble(PlayerController dog)
+    {
+        const float dur = 0.22f;
+
+        // Pin the counter where it landed for the whole burst. The bounce that
+        // triggers this also restarts the arc, which used to drag the bubble
+        // back under the dog mid-pop.
+        VisualElement stack = null;
+        if (dog == playerController)
+        {
+            stack = _liveStack;
+            _liveCounterBurstHoldUntil = Time.unscaledTime + dur;
+        }
+        else
+        {
+            foreach (var b in _partnerBubbles)
+                if (b.Dog == dog) { stack = b.Stack; b.BurstHoldUntil = Time.unscaledTime + dur; break; }
+        }
+        if (stack == null) yield break;
+
+        float t = 0f;
+        while (t < dur)
+        {
+            t += Time.unscaledDeltaTime;
+            float u = Mathf.Clamp01(t / dur);
+            float sc = Mathf.Lerp(1f, 1.6f, u);
+            stack.style.scale = new Scale(new Vector3(sc, sc, 1f));
+            stack.style.opacity = 1f - u;
+            yield return null;
+        }
+        stack.style.scale = new Scale(Vector3.one);
+        stack.style.opacity = 1f;
+    }
+
+    /// <summary>
+    /// A new dog joining SLAMS the multiplier in — the ×N must feel like the
+    /// jackpot event it is, not a silent relabel.
+    /// </summary>
+    IEnumerator MultSlamRoutine()
+    {
+        if (_comboPanelMult == null) yield break;
+
+        const float dur = 0.45f;
+        float t = 0f;
+        while (t < dur)
+        {
+            t += Time.unscaledDeltaTime;
+            float u = Mathf.Clamp01(t / dur);
+            // overshoot: 2.8 → 0.92 → 1
+            float s = u < 0.7f
+                ? Mathf.Lerp(2.8f, 0.92f, u / 0.7f)
+                : Mathf.Lerp(0.92f, 1f, (u - 0.7f) / 0.3f);
+            float rot = (1f - u) * 14f * Mathf.Sin(u * 26f);
+            _comboPanelMult.style.scale = new Scale(new Vector3(s, s, 1f));
+            _comboPanelMult.style.rotate = new Rotate(rot);
+            yield return null;
+        }
+        _comboPanelMult.style.rotate = new Rotate(0f);
+        _multSlam = null;
+    }
+
+    /// <summary>
+    /// Constant screen size, independent of lens state and dog count. The old
+    /// formula folded in a lens-docking panel ratio that halved the bubble
+    /// whenever the lens was visible — with several dogs that toggles all the
+    /// time and read as the bubble randomly shrinking.
+    /// </summary>
+    float ComputeFlipComboScreenSizeScale()
     {
         float zoomRatio = GetLensZoomRatio();
         if (zoomRatio <= 0f) return 0f;
 
-        // Same zoom curve as MagnifiyingLens.MaintainConstantScreenSize.
-        float scaleFactor = zoomRatio * overallSizeMultiplier;
-
-        // Combo panel is 600uu vs lens 300uu; compensate once the lens is active.
-        float panelRatio = Mathf.Lerp(
-            1f,
-            MagnifyingLensWorldPanelWidth / FlipComboWorldPanelWidth,
-            _flipComboOffsetBlend);
-        return scaleFactor * panelRatio;
+        return zoomRatio * comboScreenScale * ComboZoomSizeBoost(zoomRatio);
     }
+
+    float ComboZoomSizeBoost(float zoomRatio) =>
+        Mathf.Min(comboZoomScaleBoostMax,
+            1f + comboZoomScaleBoost * Mathf.Max(0f, zoomRatio - 1f));
 
     // ───────── punch animation: overshoot + rotation jitter ─────────
 
-    IEnumerator PunchLabelRoutine(int flipCount)
+    IEnumerator PunchLabelRoutine(Label label, int flipCount)
     {
-        if (_liveLabel == null) yield break;
+        if (label == null) yield break;
 
         float d = Mathf.Max(0.10f, liveCountPulseDuration);
         // Bigger combos punch harder.
@@ -1537,13 +3396,12 @@ public class CrazyPanDogUIController : MonoBehaviour
 
             float angle = angleAmp * (1f - u) * Mathf.Sin(u * Mathf.PI * 2f);
 
-            _liveLabel.style.scale = new Scale(Vector3.one * s);
-            _liveLabel.style.rotate = new Rotate(angle);
+            label.style.scale = new Scale(Vector3.one * s);
+            label.style.rotate = new Rotate(angle);
             yield return null;
         }
-        _liveLabel.style.scale = new Scale(Vector3.one);
-        _liveLabel.style.rotate = new Rotate(0f);
-        _punchRoutine = null;
+        label.style.scale = new Scale(Vector3.one);
+        label.style.rotate = new Rotate(0f);
     }
 
     // ───────── milestone banner (5 / 10 / 20 / 50 / 100) ─────────
@@ -1631,6 +3489,13 @@ public class CrazyPanDogUIController : MonoBehaviour
     {
         if (!_gameStarted) return;
 
+        // Remember the crashing dog's angle: with partners, the game-over card
+        // used to show the PRIMARY's (often clean) angle while a partner died.
+        if (!info.WasCleanLanding)
+            _lastFailAngle = info.LandingAngleDegreesFromUpright;
+
+        HandleComboBanking(info);
+
         // Finite-mode perfect-streak: a clean-but-not-perfect landing breaks the chain.
         if (useFiniteEndMode && info.WasCleanLanding && !info.WasPerfectLanding)
             _runPerfectStreak = 0;
@@ -1667,16 +3532,99 @@ public class CrazyPanDogUIController : MonoBehaviour
             group.Add(subLabel);
         }
 
-        var label = new Label($"x{flips}");
-        label.AddToClassList("combo-popup-label");
-        label.AddToClassList(tier);
-        group.Add(label);
+        // The popup is words-only now (PERFECT! / milestone words). All numbers,
+        // the pack addition and its burst live in the combo bubble itself — the
+        // bubble is the stage, the screen stays clean.
+        int packTotal = flips;
+        if (GameplayEventBus.PartnersActive && _juggle != null)
+        {
+            foreach (var partner in _juggle.Partners)
+            {
+                if (partner == null || partner.HasFallen) continue;
+                int pf = partner.IsOnTrampoline
+                    ? partner.LastLandingFlips
+                    : partner.CurrentAirborneFlips;
+                if (pf > 0) packTotal += pf;
+            }
+            if (packTotal > flips)
+                StartCoroutine(BubbleTallyRoutine(flips, packTotal));
+        }
+
+        // nothing worth popping? bail — no group spam on plain landings
+        if (group.childCount == 0)
+        {
+            group.RemoveFromHierarchy();
+            return;
+        }
 
         float introScaleCap = Mathf.Min(2.4f, 1f + flips * 0.18f);
         group.style.scale = new Scale(Vector3.one * introScaleCap);
 
         root.Add(group);
         StartCoroutine(AnimatePopup(group, introScaleCap));
+    }
+
+    /// <summary>
+    /// Pack landing payoff INSIDE the combo bubble: the bubble stays up briefly,
+    /// its number ticks from the primary's count to the pack total, punches,
+    /// and a radial burst fires around the bubble. No screen-level text spam.
+    /// </summary>
+    IEnumerator BubbleTallyRoutine(int from, int to)
+    {
+        if (_liveLabel == null || _liveStack == null || _liveWrap == null) yield break;
+
+        _bubbleTallyActive = true;
+        _liveWrap.RemoveFromClassList("hidden");
+
+        const float tally = 0.4f;
+        float t = 0f;
+        while (t < tally)
+        {
+            t += Time.unscaledDeltaTime;
+            int val = Mathf.RoundToInt(Mathf.Lerp(from, to, Mathf.Clamp01(t / tally)));
+            _liveLabel.text = $"x{val}";
+            yield return null;
+        }
+        _liveLabel.text = $"x{to}";
+
+        var burst = new System.Collections.Generic.List<VisualElement>();
+        for (int i = 0; i < 12; i++)
+        {
+            var b = new VisualElement();
+            b.pickingMode = PickingMode.Ignore;
+            b.style.position = Position.Absolute;
+            b.style.left = Length.Percent(50);
+            b.style.top = Length.Percent(50);
+            b.style.width = 12; b.style.height = 12;
+            b.style.backgroundColor = i % 2 == 0
+                ? new Color(1f, 0.82f, 0.3f) : new Color(1f, 0.5f, 0.15f);
+            _liveStack.Add(b);
+            burst.Add(b);
+        }
+
+        const float boom = 0.55f;
+        t = 0f;
+        while (t < boom)
+        {
+            t += Time.unscaledDeltaTime;
+            float u = Mathf.Clamp01(t / boom);
+            float eased = 1f - Mathf.Pow(1f - u, 2f);
+            float punch = 1f + 0.4f * (1f - u);
+            _liveLabel.style.scale = new Scale(new Vector3(punch, punch, 1f));
+            for (int i = 0; i < burst.Count; i++)
+            {
+                float a = i * Mathf.PI * 2f / burst.Count;
+                float r = 150f * eased;
+                burst[i].style.translate = new Translate(Mathf.Cos(a) * r, Mathf.Sin(a) * r);
+                burst[i].style.opacity = 1f - u;
+                burst[i].style.rotate = new Rotate(new Angle(u * 260f, AngleUnit.Degree));
+            }
+            yield return null;
+        }
+        _liveLabel.style.scale = StyleKeyword.Null;
+        foreach (var b in burst) b.RemoveFromHierarchy();
+
+        _bubbleTallyActive = false;
     }
 
     IEnumerator AnimatePopup(VisualElement el, float introPeakScale)
@@ -1964,7 +3912,7 @@ public class CrazyPanDogUIController : MonoBehaviour
             else HideElement(_endNewBest);
         }
 
-        string playerName = PlayerPrefs.GetString("PlayerName", "Player");
+        string playerName = SanitisePlayerName(PlayerPrefs.GetString("PlayerName", "Player"));
         PopulateLeaderboard(_gameOverLeaderboardList, playerName, _winRank, aboveCount: 2, belowCount: 2);
 
         ResetGameOverPresentation();
@@ -2000,7 +3948,9 @@ public class CrazyPanDogUIController : MonoBehaviour
             return;
         }
 
-        float angle = playerController.LandingAngleDegreesFromUpright;
+        float angle = float.IsNaN(_lastFailAngle)
+            ? playerController.LandingAngleDegreesFromUpright
+            : _lastFailAngle;
         float safe = playerController.maxLandingAngle;
 
         if (_gameOverAngleValue != null)
@@ -2019,7 +3969,7 @@ public class CrazyPanDogUIController : MonoBehaviour
     int SaveTimeToLeaderboard(float runTimeSeconds, int flips, int perfectFlips)
     {
         int cs = Mathf.Clamp(Mathf.RoundToInt(Mathf.Max(0f, runTimeSeconds) * 100f), 1, int.MaxValue);
-        string playerName = PlayerPrefs.GetString("PlayerName", "Player");
+        string playerName = SanitisePlayerName(PlayerPrefs.GetString("PlayerName", "Player"));
 
         int count = PlayerPrefs.GetInt("LBT_Count", 0);
         const int maxEntries = 10;

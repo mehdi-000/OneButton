@@ -1,0 +1,83 @@
+/*
+ * Crazy PanDog — Design Tokens
+ *
+ * Single source of truth for type, spacing, radii, colour and shadow.
+ * Components must consume these variables rather than literal values; a size that
+ * is not in a scale here is a design decision that has not been made yet.
+ *
+ * Background: the UI previously carried 39 distinct font sizes (7px–130px, most used
+ * exactly once), 12 radii, 131 colours and 10 separate text-shadow definitions. The
+ * scales below collapse those into deliberate steps.
+ */
+
+:root {
+    /* ---- Type scale -------------------------------------------------------
+     * Roughly a 1.27 ratio. Names describe rank, not pixel size, so a step can be
+     * retuned without renaming every call site.
+     */
+    --font-2xs: 11px;   /* fine print, unit suffixes */
+    --font-xs: 14px;    /* captions, secondary labels */
+    --font-sm: 18px;    /* body, list rows */
+    --font-md: 22px;    /* emphasised body */
+    --font-lg: 28px;    /* section labels */
+    --font-xl: 36px;    /* button text, panel headings */
+    --font-2xl: 46px;   /* prominent values */
+    --font-3xl: 64px;   /* screen titles */
+    --font-4xl: 86px;   /* hero numbers */
+    --font-5xl: 118px;  /* end-screen headline figure */
+
+    /* ---- Spacing scale ----------------------------------------------------
+     * 4px base. Everything that was 5, 6, 10 or 18 snaps onto a neighbouring step.
+     */
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 24px;
+    --space-6: 32px;
+    --space-7: 48px;
+    --space-8: 64px;
+
+    /* ---- Radii ------------------------------------------------------------ */
+    --radius-sm: 4px;
+    --radius-md: 8px;
+    --radius-lg: 14px;
+    --radius-xl: 20px;
+    --radius-2xl: 28px;
+    --radius-pill: 999px;
+
+    /* ---- Colour -----------------------------------------------------------
+     * The existing gold/brown/purple palette, named. Alpha variants exist because
+     * borders and glows genuinely need them, not as a convenience.
+     */
+    --color-gold: rgb(255, 200, 60);
+    --color-gold-bright: rgb(255, 220, 60);
+    --color-gold-light: rgb(255, 220, 100);
+    --color-gold-pale: rgb(255, 240, 120);
+
+    --color-gold-a60: rgba(255, 200, 60, 0.6);
+    --color-gold-a50: rgba(255, 200, 60, 0.5);
+    --color-gold-a35: rgba(255, 200, 60, 0.35);
+    --color-gold-a18: rgba(255, 200, 60, 0.18);
+
+    --color-brown: rgb(80, 35, 0);
+    --color-brown-deep: rgb(50, 25, 0);
+
+    --color-purple: rgb(128, 56, 158);
+    --color-purple-deep: rgb(40, 0, 90);
+
+    --color-text: rgb(255, 255, 255);
+    --color-text-dim: rgba(255, 255, 255, 0.72);
+
+    --color-scrim: rgba(0, 0, 0, 0.7);
+    --color-scrim-soft: rgba(0, 0, 0, 0.3);
+
+    /* ---- Shadow -----------------------------------------------------------
+     * One text shadow for the whole UI. The previous ten used zero blur with a 2–5px
+     * offset, which reads as a hard duplicate of the glyph on light backgrounds —
+     * the "dirty" look on the percentage and flip counters. A short offset with real
+     * blur keeps the lift without the second silhouette.
+     */
+    --shadow-text: 0 2px 6px rgba(30, 15, 0, 0.55);
+    --shadow-text-strong: 0 3px 10px rgba(30, 15, 0, 0.7);
+}

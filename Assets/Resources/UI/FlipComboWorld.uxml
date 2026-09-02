@@ -7,11 +7,12 @@
                     <ui:VisualElement name="live-flip-aura-outer" picking-mode="Ignore" class="live-flip-aura live-flip-aura-outer"/>
                     <ui:VisualElement name="live-flip-aura" picking-mode="Ignore" class="live-flip-aura live-flip-aura-inner"/>
                     <ui:Label name="live-flip-label" text="x0" class="live-flip-label"/>
+                    <ui:Label name="live-flip-milestone" text="" picking-mode="Ignore" class="live-flip-milestone hidden"/>
+                    <ui:Label name="combo-dogs-chip" text="&#215;2" picking-mode="Ignore" class="combo-dogs-chip hidden"/>
                 </ui:VisualElement>
                 <ui:VisualElement name="live-flip-meter" picking-mode="Ignore" class="live-flip-meter">
                     <ui:VisualElement name="live-flip-meter-fill" picking-mode="Ignore" class="live-flip-meter-fill"/>
                 </ui:VisualElement>
-                <ui:Label name="live-flip-milestone" text="" picking-mode="Ignore" class="live-flip-milestone hidden"/>
             </ui:VisualElement>
         </ui:VisualElement>
     </ui:VisualElement>

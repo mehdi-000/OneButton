@@ -17,8 +17,12 @@ public class MultiPlayerJuggleController : MonoBehaviour
     [FormerlySerializedAs("partnerXOffset")]
     [FormerlySerializedAs("secondPlayerXOffset")]
     [SerializeField] float partnerXOffset = 1.2f;
-    [FormerlySerializedAs("secondPlayerYOffset")]
-    [SerializeField] float partnerYOffset = 100f;
+    [Tooltip("Spawn column per partner, relative to the primary dog. Entries override the alternating partnerXOffset rule; keep every value within the pan's width or that partner can never land.")]
+    [SerializeField] float[] partnerXOffsets;
+    [Tooltip("Where a new partner appears, as a fraction of the height the pack had reached when it was earned. 0.5 = halfway between the pan and the dog that triggered it — always below that dog, always well clear of the pan, and it needs nothing from the camera.")]
+    [SerializeField, Range(0.05f, 0.9f)] float partnerSpawnHeightFraction = 0.2f;
+    [Tooltip("Gravity multiplier per partner. Keep the spread small — even 3% shifts the juggle period enough to drift out of lockstep over a few arcs. 1 matches the primary player exactly.")]
+    [SerializeField] float[] partnerGravityScales;
     [FormerlySerializedAs("secondPlayerTint")]
     [SerializeField] Color partnerTint = new Color(0.72f, 0.88f, 1f, 1f);
     [SerializeField] Color[] extraPartnerTints;
@@ -33,10 +37,22 @@ public class MultiPlayerJuggleController : MonoBehaviour
     readonly List<PlayerController> _partners = new();
     readonly List<RenderTexture> _partnerRenderTextures = new();
 
+    // Partner lenses are instantiated unparented, so they outlive their dog and
+    // have to be tracked separately to be cleaned up between runs.
+    readonly List<GameObject> _partnerLenses = new();
+
+    bool _runActive;
+
     float HeightStep =>
         heightStepPerPartnerMeters > 0f ? heightStepPerPartnerMeters : unlockPeakHeightMeters;
 
     bool PartnersActive => _partners.Count > 0;
+
+    /// <summary>Live partner list for UI (per-dog combo lines).</summary>
+    public System.Collections.Generic.IReadOnlyList<PlayerController> Partners => _partners;
+
+    /// <summary>Accent colour used for partner N — lets the UI colour-match its combo line.</summary>
+    public Color PartnerAccent(int index) => PartnerTint(index);
 
     void Awake()
     {
@@ -75,12 +91,45 @@ public class MultiPlayerJuggleController : MonoBehaviour
 
     void OnDestroy()
     {
+        ReleasePartnerRenderTextures();
+    }
+
+    void ReleasePartnerRenderTextures()
+    {
         for (int i = 0; i < _partnerRenderTextures.Count; i++)
         {
             if (_partnerRenderTextures[i] != null)
                 _partnerRenderTextures[i].Release();
         }
         _partnerRenderTextures.Clear();
+    }
+
+    /// <summary>
+    /// Clears partners left over from the previous run. Without this the list
+    /// only ever grew: dead entries still counted toward maxPartnerCount and
+    /// pushed every unlock threshold one step up, so after a few runs no partner
+    /// could spawn at all. Lenses and render textures are dropped here too —
+    /// they are created per partner and were previously only freed on destroy.
+    /// </summary>
+    void ResetPartners()
+    {
+        for (int i = 0; i < _partners.Count; i++)
+        {
+            var p = _partners[i];
+            if (p != null)
+                Destroy(p.PlayerRoot.gameObject);
+        }
+        _partners.Clear();
+
+        for (int i = 0; i < _partnerLenses.Count; i++)
+        {
+            if (_partnerLenses[i] != null)
+                Destroy(_partnerLenses[i]);
+        }
+        _partnerLenses.Clear();
+
+        ReleasePartnerRenderTextures();
+        GameplayEventBus.SetPartnersActive(false);
     }
 
     void FixedUpdate()
@@ -120,7 +169,12 @@ public class MultiPlayerJuggleController : MonoBehaviour
 
     void Update()
     {
-        if (!CrazyPanDogUIController.GameStarted || primaryPlayer == null)
+        bool started = CrazyPanDogUIController.GameStarted;
+        if (started && !_runActive)
+            ResetPartners();
+        _runActive = started;
+
+        if (!started || primaryPlayer == null)
             return;
 
         if (_partners.Count >= maxPartnerCount)
@@ -134,6 +188,17 @@ public class MultiPlayerJuggleController : MonoBehaviour
     float UnlockHeightForPartnerIndex(int partnerIndex) =>
         unlockPeakHeightMeters + partnerIndex * HeightStep;
 
+    /// <summary>
+    /// Bring the next partner in right now, ignoring the height gate. Only for
+    /// <see cref="LensFusionTestRig"/> — waiting for a real run to put two dogs
+    /// close enough to watch the lenses fuse is a hopeless way to check it.
+    /// </summary>
+    public void DebugUnlockPartnerNow()
+    {
+        if (_partners.Count >= maxPartnerCount) return;
+        UnlockNextPartner();
+    }
+
     void UnlockNextPartner()
     {
         int partnerIndex = _partners.Count;
@@ -145,20 +210,91 @@ public class MultiPlayerJuggleController : MonoBehaviour
         GameplayEventBus.RaisePartnersUnlocked(_partners.Count);
     }
 
-    float PartnerHorizontalOffset(int partnerIndex) =>
-        partnerIndex == 0 ? partnerXOffset : -partnerXOffset;
+    // Explicit per-partner spawn columns. The old "alternate and widen" rule
+    // pushed partner 3 to +2x the base offset — off the edge of the pan, so it
+    // could never land. All entries must stay within the pan's width; dogs
+    // freeze their x, so the spawn column is where they live forever.
+    float PartnerHorizontalOffset(int partnerIndex)
+    {
+        if (partnerXOffsets != null && partnerIndex < partnerXOffsets.Length)
+            return partnerXOffsets[partnerIndex];
+
+        return partnerIndex % 2 == 0 ? partnerXOffset : -partnerXOffset;
+    }
+
+    float PartnerGravityScale(int partnerIndex) =>
+        partnerGravityScales != null && partnerIndex < partnerGravityScales.Length
+            ? partnerGravityScales[partnerIndex]
+            : 1f;
+
+    /// <summary>The dog still in play that is highest up — the one whose climb earned this partner.</summary>
+    PlayerController HighestLivingDog()
+    {
+        PlayerController best = null;
+        float bestY = float.NegativeInfinity;
+
+        if (primaryPlayer != null && !primaryPlayer.HasFallen)
+        {
+            best = primaryPlayer;
+            bestY = primaryPlayer.PlayerRoot.position.y;
+        }
+
+        for (int i = 0; i < _partners.Count; i++)
+        {
+            var p = _partners[i];
+            if (p == null || p.HasFallen) continue;
+            float y = p.PlayerRoot.position.y;
+            if (y <= bestY) continue;
+            best = p;
+            bestY = y;
+        }
+
+        return best;
+    }
+
+    /// <summary>
+    /// Spawn height: a fraction of the way up from the pan to the dog that
+    /// earned this partner. Simple and self-scaling — the higher the run, the
+    /// higher the new dog appears, always below its parent and never near the
+    /// pan. No camera maths, so nothing to disagree with the zoom.
+    /// </summary>
+    float PartnerSpawnY()
+    {
+        var anchor = HighestLivingDog();
+        if (anchor == null)
+            return primaryPlayer != null ? primaryPlayer.PlayerRoot.position.y : 0f;
+
+        float rootY = anchor.PlayerRoot.position.y;
+        float height = Mathf.Max(0f, anchor.HeightAbovePlaySurface);
+        float surfaceY = rootY - height;
+
+        return surfaceY + height * partnerSpawnHeightFraction;
+    }
 
     void SpawnPartner(int partnerIndex)
     {
         Transform playerRoot = primaryPlayer.PlayerRoot;
         float horizontalOffset = PartnerHorizontalOffset(partnerIndex);
-        var spawnPos = playerRoot.position + new Vector3(horizontalOffset, partnerYOffset, 0f);
+
+        // X stays a fixed column relative to the pan (dogs freeze their x, so
+        // the column is where this dog lives forever); only the height is
+        // chosen for visibility.
+        var spawnPos = new Vector3(
+            playerRoot.position.x + horizontalOffset,
+            PartnerSpawnY(),
+            playerRoot.position.z);
         var cloneRootGo = Instantiate(playerRoot.gameObject, spawnPos, playerRoot.rotation, playerRoot.parent);
         cloneRootGo.name = $"Player Partner {partnerIndex + 1}";
 
         var attract = cloneRootGo.GetComponentInChildren<TitleAttractController>();
         if (attract != null)
             Destroy(attract);
+
+        // The clone also inherits the title-screen tutorial arrow; without this
+        // it can draw a stray mini-arrow mid-game.
+        var hint = cloneRootGo.GetComponentInChildren<TutorialSpinHint>();
+        if (hint != null)
+            Destroy(hint);
 
         var clone = cloneRootGo.GetComponentInChildren<PlayerController>();
         clone.SetFlipInputManaged(true);
@@ -169,6 +305,8 @@ public class MultiPlayerJuggleController : MonoBehaviour
         var cloneRb = clone.GetComponent<Rigidbody2D>();
         if (sourceRb != null && cloneRb != null)
             cloneRb.linearVelocity = sourceRb.linearVelocity;
+
+        clone.ApplyGravityScaleMultiplier(PartnerGravityScale(partnerIndex));
 
         var partnerTexture = CreatePartnerRenderTexture();
         ConfigurePartnerCloseCam(cloneRootGo, partnerTexture);
@@ -224,13 +362,18 @@ public class MultiPlayerJuggleController : MonoBehaviour
         var lensGo = Instantiate(partnerLensTemplate.gameObject);
         lensGo.name = $"PartnerMagnifiyingLens_{partnerIndex + 1}";
         lensGo.SetActive(true);
+        _partnerLenses.Add(lensGo);
 
         var lens = lensGo.GetComponent<MagnifiyingLens>();
         if (lens == null) return;
 
         float outwardSide = PartnerHorizontalOffset(partnerIndex) >= 0f ? 1f : -1f;
         var lensOffset = partnerLensOffset + new Vector3(outwardSide * partnerLensOutwardOffset, 0f, 0f);
-        lens.InitializePartner(partner, texture, lensOffset, minHeightMeters: 0f, PartnerTint(partnerIndex));
+        lens.InitializePartner(partner, texture, lensOffset, PartnerTint(partnerIndex));
+
+        // Spawn order is the lane order, and it never changes for the rest of
+        // the run — that is the whole point of lanes.
+        lens.SetLayoutKey(partnerIndex + 1);
     }
 
     void MirrorFlipHoldStarted()

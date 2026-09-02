@@ -1,0 +1,186 @@
+using UnityEngine;
+
+/// <summary>
+/// A backdrop that can never run out. The scene's painted art stops at roughly
+/// 1300 world units; past that the screen fell to black. This draws a
+/// camera-locked gradient quad behind everything, coloured by altitude, so the
+/// world always has a sky — at 300 m, at 3000 m, at 300000 m.
+///
+/// Fully procedural: the gradient texture is generated at runtime, so no art
+/// needs to exist for any altitude. Above the last named zone the palette keeps
+/// cycling through deep-space hues, which means the climb never visually ends.
+/// </summary>
+[DefaultExecutionOrder(-50)]
+public class InfiniteSkyBackdrop : MonoBehaviour
+{
+    [System.Serializable]
+    public struct SkyZone
+    {
+        public string name;
+        [Tooltip("Altitude (world units above the pan) where this zone is fully reached.")]
+        public float altitude;
+        public Color top;
+        public Color bottom;
+    }
+
+    [SerializeField] Camera targetCamera;
+
+    [Tooltip("Named zones, ascending. Above the last one the palette cycles endlessly.")]
+    [SerializeField]
+    SkyZone[] zones =
+    {
+        new SkyZone { name = "Kitchen",    altitude = 0f,    top = new Color(0.86f, 0.94f, 0.72f), bottom = new Color(0.95f, 0.97f, 0.90f) },
+        new SkyZone { name = "Low sky",    altitude = 120f,  top = new Color(0.55f, 0.85f, 0.95f), bottom = new Color(0.83f, 0.95f, 0.88f) },
+        new SkyZone { name = "High sky",   altitude = 400f,  top = new Color(0.18f, 0.45f, 0.85f), bottom = new Color(0.55f, 0.80f, 0.97f) },
+        new SkyZone { name = "Stratos",    altitude = 900f,  top = new Color(0.09f, 0.13f, 0.42f), bottom = new Color(0.30f, 0.36f, 0.78f) },
+        new SkyZone { name = "Space",      altitude = 1800f, top = new Color(0.02f, 0.02f, 0.08f), bottom = new Color(0.12f, 0.06f, 0.30f) },
+        new SkyZone { name = "Deep space", altitude = 3500f, top = new Color(0.01f, 0.00f, 0.03f), bottom = new Color(0.20f, 0.03f, 0.24f) },
+    };
+
+    [Header("Endless region")]
+    [Tooltip("Altitude span of one colour cycle once past the last named zone.")]
+    [SerializeField] float cycleAltitude = 4000f;
+    [Range(0f, 1f)]
+    [Tooltip("How strongly the endless region tints away from deep space.")]
+    [SerializeField] float cycleIntensity = 0.45f;
+
+    const int GradientSteps = 64;
+
+    Transform _quad;
+    SpriteRenderer _renderer;
+    Texture2D _texture;
+    Sprite _sprite;
+
+    void Awake()
+    {
+        if (targetCamera == null) targetCamera = Camera.main;
+        BuildQuad();
+    }
+
+    void OnDestroy()
+    {
+        if (_sprite != null) Destroy(_sprite);
+        if (_texture != null) Destroy(_texture);
+    }
+
+    void BuildQuad()
+    {
+        if (targetCamera == null) return;
+
+        var go = new GameObject("InfiniteSkyQuad");
+        go.transform.SetParent(targetCamera.transform, false);
+        _quad = go.transform;
+
+        _texture = new Texture2D(1, GradientSteps, TextureFormat.RGBA32, false)
+        {
+            wrapMode = TextureWrapMode.Clamp,
+            filterMode = FilterMode.Bilinear,
+        };
+        _sprite = Sprite.Create(_texture, new Rect(0, 0, 1, GradientSteps), new Vector2(0.5f, 0.5f), 1f);
+
+        _renderer = go.AddComponent<SpriteRenderer>();
+        _renderer.sprite = _sprite;
+        _renderer.sortingOrder = short.MinValue;   // behind every piece of art
+        _renderer.material = new Material(Shader.Find("Sprites/Default"));
+    }
+
+    [Header("Close-up cameras")]
+    [Tooltip("The magnifying-lens cameras deliberately clip away the distant backdrop art, which left them on a flat black field. Painting their clear colour with the sky at this altitude gives the lens a proper background without letting planets drift into the close-up.")]
+    [SerializeField] bool paintCloseCamBackground = true;
+    [SerializeField] string closeCamName = "CloseCam";
+
+    readonly System.Collections.Generic.List<Camera> _closeCams = new();
+    float _closeCamRescanAt;
+
+    void LateUpdate()
+    {
+        if (_quad == null || targetCamera == null || !targetCamera.orthographic) return;
+
+        float altitude = GameplayEventBus.HeightAbovePlaySurface;
+        PaintGradient(altitude);
+        PaintCloseCams(altitude);
+
+        // Sit just in front of the far plane and cover the whole frustum, with
+        // margin so camera shake or a rect change never exposes an edge.
+        float halfH = targetCamera.orthographicSize;
+        float halfW = halfH * Mathf.Max(0.1f, targetCamera.aspect);
+        _quad.localPosition = new Vector3(0f, 0f, 60f);
+        _quad.localRotation = Quaternion.identity;
+        _quad.localScale = new Vector3(halfW * 2.4f, halfH * 2.4f / GradientSteps, 1f);
+    }
+
+    /// <summary>
+    /// Give every close-up camera the sky's own colour as its background.
+    /// Partner lenses are spawned mid-run, so the list is refreshed
+    /// periodically rather than cached once.
+    /// </summary>
+    void PaintCloseCams(float altitude)
+    {
+        if (!paintCloseCamBackground) return;
+
+        if (Time.unscaledTime >= _closeCamRescanAt)
+        {
+            _closeCamRescanAt = Time.unscaledTime + 1f;
+            _closeCams.Clear();
+            foreach (var cam in FindObjectsByType<Camera>(FindObjectsSortMode.None))
+                if (cam != null && cam.gameObject.name == closeCamName)
+                    _closeCams.Add(cam);
+        }
+
+        GetZoneColors(altitude, out Color top, out Color bottom);
+        Color sky = Color.Lerp(bottom, top, 0.5f);
+
+        for (int i = 0; i < _closeCams.Count; i++)
+        {
+            var cam = _closeCams[i];
+            if (cam == null) continue;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = sky;
+        }
+    }
+
+    void PaintGradient(float altitude)
+    {
+        GetZoneColors(altitude, out Color top, out Color bottom);
+        for (int i = 0; i < GradientSteps; i++)
+        {
+            float t = i / (float)(GradientSteps - 1);
+            _texture.SetPixel(0, i, Color.Lerp(bottom, top, t));
+        }
+        _texture.Apply(false);
+    }
+
+    void GetZoneColors(float altitude, out Color top, out Color bottom)
+    {
+        if (zones == null || zones.Length == 0)
+        {
+            top = bottom = Color.black;
+            return;
+        }
+
+        // Below / within the named zones: interpolate between neighbours.
+        if (altitude <= zones[0].altitude)
+        {
+            top = zones[0].top; bottom = zones[0].bottom; return;
+        }
+
+        for (int i = 1; i < zones.Length; i++)
+        {
+            if (altitude > zones[i].altitude) continue;
+            float u = Mathf.InverseLerp(zones[i - 1].altitude, zones[i].altitude, altitude);
+            top = Color.Lerp(zones[i - 1].top, zones[i].top, u);
+            bottom = Color.Lerp(zones[i - 1].bottom, zones[i].bottom, u);
+            return;
+        }
+
+        // Past the last zone: hue-cycle around deep space forever. The player
+        // keeps seeing something new instead of an endless flat void.
+        var last = zones[zones.Length - 1];
+        float over = altitude - last.altitude;
+        float phase = cycleAltitude > 1f ? (over / cycleAltitude) % 1f : 0f;
+
+        Color tint = Color.HSVToRGB(phase, 0.85f, 1f);
+        top = Color.Lerp(last.top, tint * 0.25f, cycleIntensity);
+        bottom = Color.Lerp(last.bottom, tint * 0.6f, cycleIntensity);
+    }
+}

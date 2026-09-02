@@ -1,5 +1,5 @@
+using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Serialization;
 using UnityEngine.UIElements;
 
 [RequireComponent(typeof(UIDocument))]
@@ -7,7 +7,6 @@ using UnityEngine.UIElements;
 public class MagnifiyingLens : MonoBehaviour
 {
     [SerializeField] RenderTexture closeViewTexture;
-    [SerializeField] float minimapCloseViewMinHeightMeters = 6f;
 
     [Header("Follow Target")]
     [SerializeField] Transform followTarget;
@@ -20,10 +19,31 @@ public class MagnifiyingLens : MonoBehaviour
 
     [Header("Partner Lens")]
     [SerializeField] PlayerController trackedPlayer;
-    [SerializeField] bool hideOnFlipHold = true;
     [SerializeField] bool destroyWhenTrackedPlayerFalls;
-    [FormerlySerializedAs("alwaysVisibleInDuo")]
-    [SerializeField] bool alwaysVisibleWithPartners;
+
+    [Header("Appearance")]
+    [Tooltip("Solo: the lens only appears once the run's PEAK has passed this height — early on the dog is big and centred, a lens is noise. Peak-based so it does not flicker with every bounce; resets each run. With partners active the lens is always on.")]
+    [SerializeField] float soloAppearHeightMeters = 150f;
+
+    [Header("Partner Hover Placement (multi-dog)")]
+    [Tooltip("With partners active, the partner lens hovers just above its dog — close enough that dog and bubble read as one unit.")]
+    [SerializeField] bool hoverAboveDogWithPartners = true;
+    [Tooltip("Vertical offset from the dog centre. 0 = the bubble sits directly ON the partner dog, acting as its zoomed stand-in.")]
+    [SerializeField] float hoverUp = 0f;
+    [Tooltip("Sideways nudge toward screen centre. 0 = centred on the dog.")]
+    [SerializeField] float hoverInwardNudge = 0f;
+    [SerializeField] float placementLerpSpeed = 7f;
+
+    [Header("Fusion")]
+    [Tooltip("How much of the document's bounds the visible circle fills. The rim sits a little inside the panel that holds it.")]
+    [Range(0.5f, 1.2f)]
+    [SerializeField] float bubbleRadiusFraction = 0.94f;
+    [Tooltip("Fallback radius per unit of lens scale, used only if the document has no renderer to measure.")]
+    [SerializeField] float bubbleRadiusPerScale = 1.45f;
+    [Tooltip("How far the outline fades once fused. Some fade helps the lobes read as one shape, but taken too far the blob loses its edge entirely — against the near-black sky high up it turns to mush. Screenshots at 0.8 looked worse than at half that, so it stays moderate.")]
+    [Range(0f, 1f)]
+    [SerializeField] float borderFadeAmount = 0.45f;
+
 
     UIDocument _ui;
     VisualElement _minimapChrome;
@@ -35,9 +55,362 @@ public class MagnifiyingLens : MonoBehaviour
     public float ScreenSizeScaleFactor { get; private set; } = 1f;
     public float OverallSizeMultiplier => overallSizeMultiplier;
 
+    // ── LensLayoutDirector surface ──────────────────────────────────────────
+
+    /// <summary>
+    /// This lens belongs to a live dog in a live run, so it deserves a slot in
+    /// the layout. Deliberately broader than actual visibility: a dog that has
+    /// briefly left the frame must keep its lane, or every lane shuffles
+    /// sideways the moment anyone flies off the top.
+    /// </summary>
+    public bool WantsLayout =>
+        _gameStarted && (trackedPlayer == null || !trackedPlayer.HasFallen);
+
+    /// <summary>
+    /// Stable sort key. Anything live — height, screen x — would let two dogs
+    /// swap order and drag their bubbles straight through each other.
+    /// </summary>
+    public int LayoutKey => _layoutKey;
+
+    /// <summary>Only InitializePartner sets destroyWhenTrackedPlayerFalls.</summary>
+    public bool IsPartnerLens => trackedPlayer != null && destroyWhenTrackedPlayerFalls;
+
+    public Vector3 DogWorldCentre
+    {
+        get
+        {
+            Transform body = ResolveBodyTransform();
+            if (body == null) return transform.position;
+            var rb2d = body.GetComponent<Rigidbody2D>();
+            Vector2 centre = rb2d != null ? rb2d.worldCenterOfMass : (Vector2)body.position;
+            return new Vector3(centre.x, centre.y, 0f);
+        }
+    }
+
+    /// <summary>Depth the bubble's anchor sits at; the offset's z is added on top.</summary>
+    public const float AnchorZ = -6f;
+
+    public float RestingZ => AnchorZ + offset.z;
+
+    /// <summary>
+    /// Rotation-stable anchor: the body's PIVOT, not its centre of mass. The
+    /// COM swings around the pivot while the dog spins, and everything the
+    /// director derives from it — the fused bubble's centre, the band order —
+    /// wobbled in sympathy with every flip. The pivot sits a touch off the
+    /// sprite's visual centre, which matters for a bubble ON one dog (that
+    /// keeps using DogWorldCentre) but not for the centre of a group.
+    /// </summary>
+    public Vector3 DogStableCentre
+    {
+        get
+        {
+            Transform body = ResolveBodyTransform();
+            if (body == null) return transform.position;
+            var rb2d = body.GetComponent<Rigidbody2D>();
+            Vector2 centre = rb2d != null ? rb2d.position : (Vector2)body.position;
+            return new Vector3(centre.x, centre.y, 0f);
+        }
+    }
+
+    Renderer _uiRenderer;
+
+    /// <summary>
+    /// Where the bubble actually IS on screen, and how big — read from the
+    /// document's own renderer bounds rather than from the transform.
+    ///
+    /// The transform is the panel's origin, and the visible circle sits offset
+    /// inside that panel. Drawing the union outline at the transform put the
+    /// outline beside the bubbles it was supposed to trace. Bounds also make the
+    /// radius exact instead of a calibrated guess, and both follow the placement
+    /// smoothing for free, so the outline can never drift off its lobes.
+    /// </summary>
+    public bool TryGetBubble(out Vector2 centre, out float radius)
+    {
+        centre = default;
+        radius = 0f;
+        if (_uiRenderer == null) _uiRenderer = GetComponent<Renderer>();
+        if (_uiRenderer == null) return false;
+
+        Bounds b = _uiRenderer.bounds;
+        centre = new Vector2(b.center.x, b.center.y);
+        radius = Mathf.Min(b.extents.x, b.extents.y) * bubbleRadiusFraction;
+        return radius > 0.0001f;
+    }
+
+    /// <summary>
+    /// Radius of the bubble in world units. The director groups by whether two
+    /// of these actually overlap, so the threshold scales with the zoom on its
+    /// own — a fixed world distance did not, and left the bubbles sitting on top
+    /// of each other at full zoom-out while refusing to fuse.
+    /// </summary>
+    public float BubbleWorldRadius
+    {
+        get
+        {
+            Vector2 c; float r;
+            return TryGetBubble(out c, out r)
+                ? r
+                : bubbleRadiusPerScale * Mathf.Abs(_baseScale.x) * ScreenSizeScaleFactor;
+        }
+    }
+
+    /// <summary>
+    /// The radius with the director's own layout scaling divided back out.
+    /// All of the director's distance maths uses this: measuring with the
+    /// squashed/enlarged radius feeds the choreography's output back into its
+    /// trigger, and the merge un-decides itself the moment it squashes.
+    /// </summary>
+    public float BubbleBaseWorldRadius =>
+        BubbleWorldRadius / Mathf.Max(0.01f, LayoutScaleApplied);
+
+    /// <summary>Min-axis layout scale actually applied last frame.</summary>
+    public float LayoutScaleApplied { get; private set; } = 1f;
+
+    /// <summary>
+    /// The close-up camera feeding this bubble, found by the texture it renders
+    /// into. Needed for the last stage of the fusion, where one bubble has to
+    /// hold the whole group.
+    /// </summary>
+    public Camera CloseUpCamera
+    {
+        get
+        {
+            if (_closeUpCamResolved) return _closeUpCam;
+            _closeUpCamResolved = true;
+            _closeUpCam = null;
+            if (closeViewTexture == null) return null;
+
+            var cams = FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            for (int i = 0; i < cams.Length; i++)
+            {
+                if (cams[i] == null || cams[i].targetTexture != closeViewTexture) continue;
+                _closeUpCam = cams[i];
+                _baseCloseUpOrtho = cams[i].orthographicSize;
+                _closeUpBaseLocalPos = cams[i].transform.localPosition;
+                // The close-up shows THE DOG, not whatever scenery drifts by —
+                // and in the fused bands, scenery is what made every band a
+                // different colour with a hard line between them.
+                _closeUpCam.cullingMask = 1 << PlayerController.DogRenderLayer;
+                break;
+            }
+            return _closeUpCam;
+        }
+    }
+
+    public float BaseCloseUpOrthoSize
+    {
+        get { var _ = CloseUpCamera; return _baseCloseUpOrtho; }
+    }
+
+    public Color AccentColor => _partnerAccentColor ?? Color.white;
+
+    /// <summary>
+    /// Point this lens's close-up camera into a SHARED texture, filling only the
+    /// band it has been given.
+    ///
+    /// This is how one fused bubble shows every dog in its group without any of
+    /// them shrinking to nothing. The alternative — one camera pulled back far
+    /// enough to frame dogs eighty units apart — has to show eighty units, and
+    /// then it is showing the same thing as the main camera. Several cameras
+    /// each rendering their own dog into their own slice of one texture keeps
+    /// every dog at a readable size, and the distance between them stops
+    /// mattering at all.
+    /// </summary>
+    public void SetSplitView(RenderTexture shared, Rect band, float ortho)
+    {
+        var cam = CloseUpCamera;
+        if (cam == null || shared == null) return;
+
+        _splitActive = true;
+        cam.targetTexture = shared;
+        cam.rect = band;
+        cam.orthographicSize = Mathf.Max(0.05f, ortho);
+    }
+
+    public void ClearSplitView()
+    {
+        RestoreDisplayTexture();
+        if (!_splitActive) return;
+        _splitActive = false;
+
+        var cam = _closeUpCam;
+        if (cam == null) return;
+        cam.targetTexture = closeViewTexture;
+        cam.rect = new Rect(0f, 0f, 1f, 1f);
+        cam.orthographicSize = _baseCloseUpOrtho;
+    }
+
+    /// <summary>The texture this bubble displays — the shared one when fused.</summary>
+    public RenderTexture OwnCloseTexture => closeViewTexture;
+
+    RenderTexture _displayed;
+
+    /// <summary>
+    /// Show a different texture than this lens's own.
+    ///
+    /// Once a group is rendering into one shared texture, EVERY lobe shows that
+    /// same composite, not just the one that will survive. Otherwise there is a
+    /// stretch where the lobes are already sitting on top of each other but each
+    /// still shows only its own dog — so the front one hides the others and a
+    /// dog appears to vanish partway through the fusion.
+    /// </summary>
+    public void SetDisplayTexture(RenderTexture rt)
+    {
+        if (_minimapCloseView == null || rt == null || _displayed == rt) return;
+        _displayed = rt;
+        _minimapCloseView.style.backgroundImage = new StyleBackground(Background.FromRenderTexture(rt));
+    }
+
+    public void RestoreDisplayTexture()
+    {
+        if (_minimapCloseView == null || _displayed == null) return;
+        _displayed = null;
+        if (closeViewTexture != null)
+            _minimapCloseView.style.backgroundImage =
+                new StyleBackground(Background.FromRenderTexture(closeViewTexture));
+    }
+
+    /// <summary>A blank instruction sheet for the director to fill in.</summary>
+    public LensPlacement Placement => new LensPlacement { ScaleMultiplier = 1f, ScaleXY = Vector2.one, Opacity = 1f };
+
+    public void Apply(LensPlacement placement)
+    {
+        _layout = placement;
+        _layoutApplied = true;
+    }
+
+    /// <summary>Called once per frame before the director decides anew.</summary>
+    public void ClearLayout() => _layoutApplied = false;
+
+    /// <summary>Hand the lens fully back to itself — used when the mode changes.</summary>
+    public void ReleaseLayout()
+    {
+        _layoutApplied = false;
+        FuseProgress = 0f;
+        FuseLatched = false;
+        DeepLatched = false;
+        ClearFusedBadgeAnchor();
+        ApplyBorderFade(0f);
+        ApplyOpacity(1f);
+        ClearSplitView();
+    }
+
+    public void SetLayoutKey(int key) => _layoutKey = key;
+
+    /// <summary>The dog this lens stands for.</summary>
+    public PlayerController Dog => RegistryDog();
+
+    /// <summary>
+    /// How far this bubble has melted into its group, 0..1. Owned by the
+    /// director; kept here so it survives the group re-forming around a
+    /// different set of dogs.
+    /// </summary>
+    public float MergeBlend { get; set; }
+
+    /// <summary>
+    /// Which group this lens belonged to last frame, or -1. Two lenses sharing
+    /// a stamp are already stuck together and get the wider split distance.
+    /// </summary>
+    public int MergeGroupStamp { get; set; } = -1;
+
+    /// <summary>
+    /// How far through the absorption this bubble is, 0..1. Owned by the
+    /// director, which ramps it over fuseOverSeconds in both directions.
+    /// </summary>
+    public float FuseProgress { get; set; }
+
+    /// <summary>
+    /// Whether this lens's group counted as touching last frame — the touch
+    /// threshold gets hysteresis from it, so a jittering depth cannot yo-yo
+    /// the cling.
+    /// </summary>
+    public bool FuseLatched { get; set; }
+
+    /// <summary>Whether the group was pressed DEEP enough to fully merge last frame.</summary>
+    public bool DeepLatched { get; set; }
+
+    // ── fused badge anchor: where this dog's combo counter should sit while
+    //    its dog is shown inside a fused bubble's band ─────────────────────
+    Vector2 _badgeCentre;
+    float _badgeRadius;
+    int _badgeBand = -1;
+    float _badgeSide;
+    int _badgeSlot;
+    int _badgeSlotCount;
+
+    public void SetFusedBadgeAnchor(
+        Vector2 centre, float radius, int band, float side, int slot, int slotCount)
+    {
+        _badgeCentre = centre;
+        _badgeRadius = radius;
+        _badgeBand = band;
+        _badgeSide = side;
+        _badgeSlot = slot;
+        _badgeSlotCount = Mathf.Max(1, slotCount);
+    }
+
+    public void ClearFusedBadgeAnchor() => _badgeBand = -1;
+
+    /// <summary>
+    /// While this dog is displayed inside a fused bubble, its combo counter
+    /// docks beside that bubble — on the side its dog actually is (left dogs
+    /// left, right dogs right), spread evenly among the counters sharing that
+    /// side — instead of orbiting a dog that is visually inside the glass.
+    /// </summary>
+    public bool TryGetFusedBadgeAnchor(
+        out Vector2 centre, out float radius, out float side, out int slot, out int slotCount)
+    {
+        centre = _badgeCentre;
+        radius = _badgeRadius;
+        side = _badgeSide;
+        slot = _badgeSlot;
+        slotCount = _badgeSlotCount;
+        return _badgeBand >= 0;
+    }
+
     Vector3 _baseScale;
     Camera _cam;
     Color? _partnerAccentColor;
+    Vector3 _smoothedOffset;
+    bool _offsetInitialized;
+    PlayerController _registryDog;
+
+    LensPlacement _layout;
+    bool _layoutApplied;
+    Vector3 _smoothedLayoutPos;
+    bool _layoutPosInitialized;
+    int _layoutKey;
+    Color _baseBorderColor;
+    bool _baseBorderCaptured;
+    Color _baseTint;
+    bool _baseTintCaptured;
+    Camera _closeUpCam;
+    bool _closeUpCamResolved;
+    float _baseCloseUpOrtho = 2f;
+    Vector3 _closeUpBaseLocalPos;
+    bool _splitActive;
+
+    /// <summary>Every enabled lens — the lookup other systems use to reach a dog's lens.</summary>
+    public static readonly List<MagnifiyingLens> All = new();
+
+    /// <summary>The lens standing for this dog, or null.</summary>
+    public static MagnifiyingLens ForDog(PlayerController dog)
+    {
+        if (dog == null) return null;
+        for (int i = 0; i < All.Count; i++)
+            if (All[i] != null && All[i].Dog == dog) return All[i];
+        return null;
+    }
+
+    /// <summary>
+    /// Dogs currently shown by a lens. Purely informational for other systems;
+    /// the lens/marker hand-off is driven the other way round — see
+    /// <see cref="UpdateMinimapVisibility"/>.
+    /// </summary>
+    static readonly HashSet<PlayerController> DogsWithVisibleLens = new();
+
+    public static bool HasVisibleLensFor(PlayerController dog) =>
+        dog != null && DogsWithVisibleLens.Contains(dog);
 
     void Awake()
     {
@@ -47,18 +420,22 @@ public class MagnifiyingLens : MonoBehaviour
 
     void OnEnable()
     {
+        if (!All.Contains(this)) All.Add(this);
+        LensLayoutDirector.Register(this);
         GameplayEventBus.FlipHoldStarted += OnFlipHoldStarted;
         GameplayEventBus.FallenOffSurface += OnFallenOffSurface;
         GameplayEventBus.PlayerFell += OnPlayerFell;
-        GameplayEventBus.PartnersUnlocked += OnPartnersUnlocked;
     }
 
     void OnDisable()
     {
+        All.Remove(this);
+        LensLayoutDirector.Unregister(this);
+        ClearSplitView();
         GameplayEventBus.FlipHoldStarted -= OnFlipHoldStarted;
         GameplayEventBus.FallenOffSurface -= OnFallenOffSurface;
         GameplayEventBus.PlayerFell -= OnPlayerFell;
-        GameplayEventBus.PartnersUnlocked -= OnPartnersUnlocked;
+        UnregisterVisibleLens();
     }
 
     void Start()
@@ -73,15 +450,14 @@ public class MagnifiyingLens : MonoBehaviour
         PlayerController partner,
         RenderTexture texture,
         Vector3 lensOffset,
-        float minHeightMeters,
         Color accentColor)
     {
         trackedPlayer = partner;
+        _registryDog = null;
         closeViewTexture = texture;
+        _closeUpCamResolved = false;
+        _closeUpCam = null;
         offset = lensOffset;
-        minimapCloseViewMinHeightMeters = minHeightMeters;
-        hideOnFlipHold = false;
-        alwaysVisibleWithPartners = true;
         destroyWhenTrackedPlayerFalls = true;
         _gameStarted = CrazyPanDogUIController.GameStarted;
 
@@ -95,12 +471,160 @@ public class MagnifiyingLens : MonoBehaviour
 
     void LateUpdate()
     {
+        // UIDocument panels can rebuild their tree (panel-settings changes,
+        // editor domain reloads) — cached element refs then point into a
+        // discarded tree and every style write vanishes. Same guard as the
+        // combo bubbles: re-query whenever the cached chrome is detached.
+        if (_minimapChrome == null || _minimapChrome.panel == null)
+        {
+            _baseBorderCaptured = false;
+            _baseTintCaptured = false;
+            CacheRefs();
+            if (_minimapChrome != null)
+                _minimapChrome.style.display = _minimapVisible ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
         Transform trackTransform = ResolveTrackTransform();
         float trackX = trackTransform != null ? trackTransform.position.x : 0f;
 
-        transform.position = new Vector3(trackX, GetTrackingHeight(), -6f) + offset;
+        // Anchor on the dog's actual body in every mode. The old solo path lived
+        // in "height space" (y = metres above the pan), which drifts far from
+        // the dog's world position — the lens floated in the sky instead of
+        // sitting on the dog.
+        bool bodyAnchored = hoverAboveDogWithPartners;
+        Transform body = ResolveBodyTransform();
+        Vector3 anchor;
+        if (bodyAnchored && body != null)
+        {
+            // Anchor on the physics centre of mass — the body transform sits
+            // visibly offset from the sprite, which parked the bubble beside
+            // the dog instead of above it.
+            var rb2d = body.GetComponent<Rigidbody2D>();
+            Vector2 centre = rb2d != null ? rb2d.worldCenterOfMass : (Vector2)body.position;
+            anchor = new Vector3(centre.x, centre.y, AnchorZ);
+        }
+        else
+        {
+            anchor = new Vector3(trackX, GetTrackingHeight(), AnchorZ);
+        }
+
+        Vector3 targetOffset = ComputeTargetOffset(trackX, bodyAnchored && body != null);
+        if (!_offsetInitialized)
+        {
+            _smoothedOffset = targetOffset;
+            _offsetInitialized = true;
+        }
+        _smoothedOffset = Vector3.Lerp(
+            _smoothedOffset, targetOffset, Time.deltaTime * placementLerpSpeed);
+
+        // No frustum clamp: its margin scaled with the camera zoom
+        // (lensWorldRadius * ScreenSizeScaleFactor / overallSizeMultiplier —
+        // ~55 world units at a wide zoom), so the lens stopped dead that far
+        // from the screen edge while its dog flew on toward the pan, then
+        // snapped back once the dog re-entered the allowed band. The lens
+        // simply follows its dog now and hides when the dog leaves the frame.
+        // A director-supplied position replaces the dog anchor, but is eased into
+        // rather than snapped to — joining a fused group is a move, and a bubble
+        // that teleports reads as a bug. Eased back out as well: the fused bubble
+        // returning to its dog is the same move in reverse.
+        Vector3 restTarget = anchor + _smoothedOffset;
+        Vector3 target = _layoutApplied && _layout.Position.HasValue
+            ? _layout.Position.Value + _smoothedOffset
+            : restTarget;
+
+        if (_layoutApplied && _layout.Position.HasValue)
+        {
+            if (!_layoutPosInitialized)
+            {
+                _smoothedLayoutPos = restTarget;
+                _layoutPosInitialized = true;
+            }
+        }
+        else if (_layoutPosInitialized
+                 && (_smoothedLayoutPos - restTarget).sqrMagnitude < 0.0001f)
+        {
+            _layoutPosInitialized = false;   // home again; follow the dog directly
+        }
+
+        if (_layoutPosInitialized)
+        {
+            _smoothedLayoutPos = Vector3.Lerp(
+                _smoothedLayoutPos, target, Time.deltaTime * placementLerpSpeed);
+            transform.position = _smoothedLayoutPos;
+        }
+        else
+        {
+            transform.position = restTarget;
+        }
+
         UpdateMinimapVisibility();
         MaintainConstantScreenSize();
+        ApplyBorderFade(_layoutApplied ? _layout.BorderFade : 0f);
+        ApplyOpacity(_layoutApplied ? _layout.Opacity : 1f);
+        ApplyFusionTint(
+            _layoutApplied ? _layout.FusionTint : Color.white,
+            _layoutApplied ? _layout.TintBlend : 0f);
+    }
+
+    /// <summary>Fade the whole bubble — chrome, picture and all.</summary>
+    void ApplyOpacity(float o)
+    {
+        if (_minimapChrome == null) return;
+        _minimapChrome.style.opacity = Mathf.Clamp01(o);
+    }
+
+    /// <summary>
+    /// Drag the lobe's fill toward the group's colour as it fuses, so the lobes
+    /// stop reading as separate discs pressed together.
+    /// </summary>
+    void ApplyFusionTint(Color target, float t)
+    {
+        if (_minimapCloseView == null) return;
+
+        if (!_baseTintCaptured)
+        {
+            _baseTint = _partnerAccentColor ?? Color.white;
+            _baseTintCaptured = true;
+        }
+
+        _minimapCloseView.style.unityBackgroundImageTintColor =
+            Color.Lerp(_baseTint, target, Mathf.Clamp01(t));
+    }
+
+    /// <summary>
+    /// Thin the outline as the bubble fuses. Captured once from whatever the
+    /// USS or the partner accent resolved to, so this works for the primary
+    /// lens and the tinted partner lenses alike.
+    /// </summary>
+    void ApplyBorderFade(float fade)
+    {
+        if (_minimapChrome == null) return;
+
+        if (!_baseBorderCaptured)
+        {
+            _baseBorderColor = _partnerAccentColor ?? _minimapChrome.resolvedStyle.borderTopColor;
+            if (_baseBorderColor.a <= 0.001f) _baseBorderColor = Color.white;
+            _baseBorderCaptured = true;
+        }
+
+        Color c = _baseBorderColor;
+        c.a *= Mathf.Clamp01(1f - Mathf.Clamp01(fade) * borderFadeAmount);
+        _minimapChrome.style.borderTopColor =
+            _minimapChrome.style.borderBottomColor =
+                _minimapChrome.style.borderLeftColor =
+                    _minimapChrome.style.borderRightColor = c;
+    }
+
+    /// <summary>
+    /// The physically simulated body (the sprite the player actually sees). The
+    /// PlayerRoot can drift from it, so callout and side-aware anchoring must not
+    /// use the root.
+    /// </summary>
+    Transform ResolveBodyTransform()
+    {
+        if (trackedPlayer != null && !trackedPlayer.HasFallen)
+            return trackedPlayer.transform;
+        return followTarget;
     }
 
     Transform ResolveTrackTransform()
@@ -135,8 +659,20 @@ public class MagnifiyingLens : MonoBehaviour
         if (zoomBase <= 0f) return;
 
         float scaleFactor = (zoomCurrent / zoomBase) * overallSizeMultiplier;
+
+        // ScreenSizeScaleFactor stays the un-laid-out value: other placement
+        // maths is expressed in terms of it and must not shrink with the lane.
         ScreenSizeScaleFactor = scaleFactor;
-        transform.localScale = _baseScale * scaleFactor;
+
+        // Applied directly: the director animates the scale itself (squash,
+        // wobble), and smoothing on top of an animation flattens it into mush.
+        float layoutScale = _layoutApplied ? Mathf.Max(0.01f, _layout.ScaleMultiplier) : 1f;
+        Vector2 axis = _layoutApplied && _layout.ScaleXY != Vector2.zero ? _layout.ScaleXY : Vector2.one;
+        LayoutScaleApplied = layoutScale * Mathf.Min(Mathf.Abs(axis.x), Mathf.Abs(axis.y));
+        Vector3 s = _baseScale * (scaleFactor * layoutScale);
+        s.x *= axis.x;
+        s.y *= axis.y;
+        transform.localScale = s;
     }
 
     void CacheRefs()
@@ -171,24 +707,9 @@ public class MagnifiyingLens : MonoBehaviour
             _minimapCloseView.style.unityBackgroundImageTintColor = accentColor;
     }
 
-    void OnPartnersUnlocked(int partnerCount)
-    {
-        if (partnerCount != 1 || destroyWhenTrackedPlayerFalls)
-            return;
-
-        alwaysVisibleWithPartners = true;
-        hideOnFlipHold = false;
-        minimapCloseViewMinHeightMeters = 0f;
-
-        if (_gameStarted && (trackedPlayer == null || !trackedPlayer.HasFallen))
-            ShowLens();
-    }
-
     void OnFlipHoldStarted()
     {
         _gameStarted = true;
-        if (hideOnFlipHold && !alwaysVisibleWithPartners)
-            HideLens();
     }
 
     void OnFallenOffSurface()
@@ -207,26 +728,52 @@ public class MagnifiyingLens : MonoBehaviour
             Destroy(gameObject);
     }
 
+
+    Vector3 ComputeTargetOffset(float trackX, bool bodyAnchored)
+    {
+        if (!bodyAnchored)
+            return offset;
+
+        // Hover just above the dog, nudged slightly toward screen centre. Close
+        // enough that bubble and dog read as one unit — no connector chrome.
+        float camX = _cam != null ? _cam.transform.position.x : 0f;
+        float inward = trackX >= camX ? -1f : 1f;
+        float zoomRatio = overallSizeMultiplier > 0f
+            ? ScreenSizeScaleFactor / overallSizeMultiplier
+            : 1f;
+
+        return new Vector3(inward * hoverInwardNudge * zoomRatio, hoverUp * zoomRatio, offset.z);
+    }
+
+    /// <summary>
+    /// The lens shows its dog only while that dog is on screen. Once the dog
+    /// leaves the frame the edge marker represents it instead and the lens
+    /// disappears completely — it must never park at the screen edge standing
+    /// in for a dog that is elsewhere. The marker's own hysteresis is the
+    /// single source of truth for "off screen", so exactly one of the two is
+    /// showing at any moment.
+    ///
+    /// Solo (no partners yet) it additionally waits for the run's peak to pass
+    /// soloAppearHeightMeters — early on the dog is big and centred, and a lens
+    /// is just noise. Peak-based, so it does not flicker on every bounce.
+    /// </summary>
     void UpdateMinimapVisibility()
     {
         if (_minimapChrome == null) return;
 
-        if (alwaysVisibleWithPartners && GameplayEventBus.PartnersActive)
-        {
-            bool show = _gameStarted && (trackedPlayer == null || !trackedPlayer.HasFallen);
-            SetMinimapVisible(show);
-            return;
-        }
+        bool show = _gameStarted && (trackedPlayer == null || !trackedPlayer.HasFallen);
 
-        float heightAboveSurface = GetTrackingHeight();
-        float hysteresis = _minimapVisible ? 9f : 0f;
-        bool showNormal = _gameStarted &&
-                          heightAboveSurface >= (minimapCloseViewMinHeightMeters - hysteresis);
+        if (show && !GameplayEventBus.PartnersActive)
+            show = GameplayEventBus.PeakHeightAbovePlaySurface >= soloAppearHeightMeters;
 
-        if (trackedPlayer != null)
-            showNormal = _gameStarted && !trackedPlayer.HasFallen && showNormal;
+        if (show && OffscreenDogIndicators.IsMarked(RegistryDog()))
+            show = false;
 
-        SetMinimapVisible(showNormal);
+        // Set while the group is fused into one bubble that is not this one —
+        // that bubble shows this lens's dog in its own band, so nothing is lost.
+        if (_layoutApplied && _layout.Hidden) show = false;
+
+        SetMinimapVisible(show);
     }
 
     void SetMinimapVisible(bool show)
@@ -243,6 +790,7 @@ public class MagnifiyingLens : MonoBehaviour
     void ShowLens()
     {
         _minimapVisible = true;
+        RegisterVisibleLens();
         if (_minimapChrome == null) return;
         _minimapChrome.style.display = DisplayStyle.Flex;
         _minimapChrome.AddToClassList("minimap-visible");
@@ -251,8 +799,44 @@ public class MagnifiyingLens : MonoBehaviour
     void HideLens()
     {
         _minimapVisible = false;
+        UnregisterVisibleLens();
         if (_minimapChrome == null) return;
         _minimapChrome.RemoveFromClassList("minimap-visible");
         _minimapChrome.style.display = DisplayStyle.None;
+    }
+
+    /// <summary>
+    /// The dog this lens stands for, for the marker hand-off registry. Partner
+    /// lenses know it directly; the primary lens only has a followTarget
+    /// transform, so the controller is looked up around it.
+    /// </summary>
+    PlayerController RegistryDog()
+    {
+        if (_registryDog != null) return _registryDog;
+
+        _registryDog = trackedPlayer;
+        if (_registryDog == null && followTarget != null)
+        {
+            _registryDog = followTarget.GetComponentInChildren<PlayerController>();
+            if (_registryDog == null)
+                _registryDog = followTarget.GetComponentInParent<PlayerController>();
+        }
+        return _registryDog;
+    }
+
+    void RegisterVisibleLens()
+    {
+        // Statics outlive scene reloads; drop entries whose dog is gone.
+        DogsWithVisibleLens.RemoveWhere(d => d == null);
+
+        var dog = RegistryDog();
+        if (dog != null)
+            DogsWithVisibleLens.Add(dog);
+    }
+
+    void UnregisterVisibleLens()
+    {
+        if (_registryDog != null)
+            DogsWithVisibleLens.Remove(_registryDog);
     }
 }

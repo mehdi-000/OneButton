@@ -25,6 +25,19 @@ public class SoundManager : MonoBehaviour
 
         [Tooltip("Maximum landing pitch after flip bonus is applied.")]
         public float maxPitch = 1.4f;
+
+        [Tooltip("Minimum seconds between two bounce sounds. With multiple dogs landing in quick succession this is what keeps the sound from machine-gunning.")]
+        public float minInterval = 0.09f;
+
+        [Tooltip("Random pitch spread so back-to-back bounces don't sound like the identical sample repeating.")]
+        public float pitchJitter = 0.05f;
+
+        [Tooltip("Below this jump height the landing counts as a settle-bounce and plays quieter.")]
+        public float smallHopHeight = 1.5f;
+
+        [Range(0f, 1f)]
+        [Tooltip("Volume multiplier for settle-bounces.")]
+        public float smallHopVolume = 0.35f;
     }
 
     [Serializable]
@@ -75,6 +88,7 @@ public class SoundManager : MonoBehaviour
     int _lastLiveFlipFloor = -1;
     float _lastFizzleProximityVolume = -1f;
     bool _gameOver;
+    float _lastBounceTime = float.NegativeInfinity;
 
     void Awake()
     {
@@ -107,6 +121,7 @@ public class SoundManager : MonoBehaviour
     void OnEnable()
     {
         GameplayEventBus.TrampolineLanding += OnTrampolineLanding;
+        GameplayEventBus.FlipHoldStarted += OnRunStartedForAudio;
         GameplayEventBus.AirborneFlipProgress += OnAirborneFlipProgress;
         GameplayEventBus.FallenOffSurface += OnFallenOffSurface;
     }
@@ -114,6 +129,7 @@ public class SoundManager : MonoBehaviour
     void OnDisable()
     {
         GameplayEventBus.TrampolineLanding -= OnTrampolineLanding;
+        GameplayEventBus.FlipHoldStarted -= OnRunStartedForAudio;
         GameplayEventBus.AirborneFlipProgress -= OnAirborneFlipProgress;
         GameplayEventBus.FallenOffSurface -= OnFallenOffSurface;
         StopAllCoroutines();
@@ -140,11 +156,28 @@ public class SoundManager : MonoBehaviour
 
     void OnTrampolineLanding(TrampolineLandingInfo info)
     {
+        // A crash ends the run, but the surviving partners keep touching down
+        // for a moment — their bounce used to play right over the fail sound.
+        if (_gameOver) return;
+
         if (!info.WasCleanLanding || !bounce.enabled || bounceClip == null)
             return;
+
+        // Every dog raises this event on every touch-down; without a floor between
+        // plays the bounce fires like a machine gun once partners are in the air.
+        if (Time.unscaledTime - _lastBounceTime < bounce.minInterval)
+            return;
+        _lastBounceTime = Time.unscaledTime;
+
         float landingPitch = bounce.pitch + info.CompletedFullFlips * bounce.pitchPerFlip;
         landingPitch = Mathf.Min(landingPitch, bounce.maxPitch);
-        PlayOneShot(sfxSource, bounceClip, bounce.volume, landingPitch);
+        landingPitch += UnityEngine.Random.Range(-bounce.pitchJitter, bounce.pitchJitter);
+
+        float volume = bounce.volume;
+        if (info.JumpHeight < bounce.smallHopHeight)
+            volume *= bounce.smallHopVolume;
+
+        PlayOneShot(sfxSource, bounceClip, volume, landingPitch);
     }
 
     void OnAirborneFlipProgress(AirborneFlipProgressInfo info)
@@ -182,6 +215,9 @@ public class SoundManager : MonoBehaviour
 
         PlayOneShot(sfxSource, flipCounterClip, flipCounter.volume, flipCounter.pitch);
     }
+
+    /// <summary>Without this the flag stuck after the first run and killed every later landing sound.</summary>
+    void OnRunStartedForAudio() => _gameOver = false;
 
     void OnFallenOffSurface()
     {

@@ -1,13 +1,21 @@
 /* ═══════════════════════════════════════════════
    CRAZY PAN DOG – RESPONSIVE UI
-   Reference: 1080 × 1920, width-based scaling
+   Reference: 1080 × 1920, balanced scaling (match 0.5)
+
+   Sizes, colours and shadows come from tokens.uss. Do not introduce literal
+   px or rgb values here — pick a scale step, or add one there deliberately.
    ═══════════════════════════════════════════════ */
+
+@import url("tokens.uss");
 
 .hidden {
     display: none;
 }
 
-/* ═══════════ START SCREEN ═══════════ */
+/* ═══════════ START SCREEN ═══════════
+   DELIBERATE TOKEN EXCEPTION: the three .title-line-* rules are the hand-drawn
+   logo — per-line sizes, rotations, colours and hard shadows are its look and
+   stay literal. Everything else on this screen consumes tokens. */
 .start-screen {
     position: absolute;
     left: 0;
@@ -25,6 +33,7 @@
 }
 
 .title-wrap {
+    width: 100%;
     flex-direction: column;
     align-items: center;
     flex-shrink: 0;
@@ -61,23 +70,27 @@
     rotate: -4deg;
 }
 
+/* The previous fixed 460x540px exceeded the 450-wide reference panel outright,
+   which is why the title rendered cropped on phones. Width follows the panel;
+   height must be definite (a % here would resolve against the auto-sized wrap
+   and collapse to 0) and scale-to-fit keeps the art's aspect inside the box. */
 .title-image {
-    width: 460px;
-    height: 540px;
+    width: 100%;
+    height: 420px;
     flex-shrink: 0;
     background-image: url("project://database/Assets/Textures/Title.png?fileID=2800000&guid=73cda8b6395224ee6a9c3de99dd365aa&type=3");
     -unity-background-scale-mode: scale-to-fit;
-    translate: 0 -120px;
+    translate: 0 -12%;
 }
 
 /* play prompt */
 .play-prompt {
     margin-top: 5%;
-    font-size: 20px;
+    font-size: var(--font-sm);
     -unity-font-style: bold;
     color: rgba(255, 255, 255, 0.85);
     -unity-text-align: middle-center;
-    text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.5);
+    text-shadow: var(--shadow-text);
     letter-spacing: 2px;
     white-space: normal;
     flex-shrink: 0;
@@ -92,11 +105,11 @@
     top: 5%;
     right: 5%;
     max-width: 42%;
-    background-color: rgba(0, 0, 0, 0.35);
+    background-color: var(--color-scrim-soft);
     border-width: 2px;
     border-color: rgba(255, 255, 255, 0.2);
-    border-radius: 14px;
-    padding: 8px 14px;
+    border-radius: var(--radius-lg);
+    padding: var(--space-2) var(--space-3);
     transition-property: background-color, border-color, scale;
     transition-duration: 0.12s;
 }
@@ -113,7 +126,7 @@
 }
 
 .profile-chip-label {
-    font-size: 16px;
+    font-size: var(--font-sm);
     -unity-font-style: bold;
     color: rgba(255, 255, 255, 0.95);
     letter-spacing: 1px;
@@ -121,6 +134,35 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* tutorial hint (title screen, bottom right above the corner buttons) */
+.tutorial-hint {
+    position: absolute;
+    left: 5%;
+    top: 9%;
+    font-size: var(--font-xs);
+    -unity-font-style: bold;
+    color: var(--color-gold-light);
+    -unity-text-align: middle-left;
+    letter-spacing: 1px;
+    text-shadow: var(--shadow-text);
+    white-space: normal;
+}
+
+/* crash-pose stamp: bridges the intentional freeze before the game-over card */
+.fail-flash {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 30%;
+    font-size: var(--font-4xl);
+    -unity-font-style: bold;
+    color: rgb(255, 90, 90);
+    -unity-text-align: middle-center;
+    letter-spacing: 3px;
+    text-shadow: var(--shadow-text-strong);
+    rotate: -6deg;
 }
 
 /* bottom corner buttons */
@@ -137,11 +179,11 @@
 }
 
 .corner-btn {
-    background-color: rgba(0, 0, 0, 0.35);
+    background-color: var(--color-scrim-soft);
     border-width: 2px;
     border-color: rgba(255, 255, 255, 0.2);
-    border-radius: 14px;
-    padding: 8px 16px;
+    border-radius: var(--radius-lg);
+    padding: var(--space-2) var(--space-4);
     transition-property: background-color, border-color, scale;
     transition-duration: 0.12s;
 }
@@ -158,7 +200,7 @@
 }
 
 .corner-btn-label {
-    font-size: 16px;
+    font-size: var(--font-sm);
     -unity-font-style: bold;
     color: rgba(255, 255, 255, 0.9);
     letter-spacing: 2px;
@@ -183,30 +225,30 @@
     max-width: 420px;
     background-color: rgba(20, 15, 35, 0.96);
     border-width: 2px;
-    border-color: rgba(255, 200, 60, 0.35);
-    border-radius: 20px;
-    padding: 22px 18px 18px 18px;
+    border-color: var(--color-gold-a35);
+    border-radius: var(--radius-xl);
+    padding: var(--space-5) var(--space-4) var(--space-4);
     flex-direction: column;
     align-items: center;
 }
 
 .overlay-title {
-    font-size: 28px;
+    font-size: var(--font-lg);
     -unity-font-style: bold;
-    color: rgb(255, 200, 60);
+    color: var(--color-gold);
     -unity-text-align: middle-center;
     letter-spacing: 4px;
-    margin-bottom: 14px;
-    text-shadow: 2px 3px 0 rgb(40, 20, 0);
+    margin-bottom: var(--space-3);
+    text-shadow: var(--shadow-text);
 }
 
 .overlay-close-btn {
-    margin-top: 16px;
+    margin-top: var(--space-4);
     background-color: rgba(255, 165, 0, 0.22);
     border-width: 2px;
     border-color: rgba(255, 200, 60, 0.45);
-    border-radius: 12px;
-    padding: 8px 20%;
+    border-radius: var(--radius-md);
+    padding: var(--space-2) 20%;
     transition-property: background-color, scale, border-color;
     transition-duration: 0.12s;
 }
@@ -223,7 +265,7 @@
 }
 
 .overlay-close-label {
-    font-size: 16px;
+    font-size: var(--font-sm);
     -unity-font-style: bold;
     color: rgb(255, 255, 255);
     letter-spacing: 3px;
@@ -235,11 +277,11 @@
     flex-direction: row;
     align-items: center;
     width: 100%;
-    margin-bottom: 12px;
+    margin-bottom: var(--space-3);
 }
 
 .option-label {
-    font-size: 18px;
+    font-size: var(--font-sm);
     -unity-font-style: bold;
     color: rgb(220, 220, 230);
     width: 28%;
@@ -336,7 +378,7 @@
 }
 
 .leaderboard-rank {
-    font-size: 15px;
+    font-size: var(--font-xs);
     -unity-font-style: bold;
     color: rgba(255, 200, 60, 0.85);
     width: 32px;
@@ -347,19 +389,23 @@
 }
 
 .leaderboard-name {
-    font-size: 14px;
+    font-size: var(--font-xs);
     color: rgba(220, 225, 240, 0.85);
     flex-grow: 1;
     flex-shrink: 1;
     -unity-text-align: middle-left;
     white-space: nowrap;
-    overflow: visible;
+    /* hidden + ellipsis, NOT visible: flexbox shrinks the box but visible
+       overflow still paints the full name straight over the score. */
+    overflow: hidden;
+    text-overflow: ellipsis;
     padding-top: 1px;
     padding-bottom: 1px;
+    margin-right: 8px;
 }
 
 .leaderboard-score {
-    font-size: 15px;
+    font-size: var(--font-xs);
     -unity-font-style: bold;
     color: rgb(255, 200, 60);
     -unity-text-align: middle-right;
@@ -373,16 +419,18 @@
     background-color: rgba(10, 5, 18, 0.78);
 }
 
+/* Narrower than before (was 78% / max 380px on a 450 panel ≈ 84% of the screen):
+   the card should present the result, not wall off the game behind it. */
 .game-over-card {
     flex-direction: column;
     align-items: center;
-    padding: 8% 10%;
+    padding: var(--space-5) var(--space-5);
     background-color: rgba(18, 10, 32, 0.95);
     border-width: 3px;
-    border-color: rgba(255, 200, 60, 0.5);
-    border-radius: 28px;
-    max-width: 380px;
-    width: 78%;
+    border-color: var(--color-gold-a50);
+    border-radius: var(--radius-2xl);
+    max-width: 330px;
+    width: 70%;
 }
 
 .game-over-score-block {
@@ -393,22 +441,24 @@
 }
 
 .game-over-score {
-    font-size: 60px;
+    font-size: var(--font-2xl);
     -unity-font-style: bold;
-    color: rgb(255, 220, 60);
+    /* Max height keeps the HUD's soft white; blue is reserved for the MAX
+       ledger row and its flying chips, where it has to read against gold. */
+    color: rgb(210, 235, 255);
     -unity-text-align: middle-center;
-    text-shadow: 0 4px 0 rgb(50, 25, 0);
+    text-shadow: var(--shadow-text);
     letter-spacing: 2px;
     margin-bottom: -4px;
 }
 
 .game-over-score-sub {
-    font-size: 17px;
+    font-size: var(--font-sm);
     -unity-font-style: bold;
-    color: rgba(255, 220, 60, 0.7);
+    color: rgba(210, 235, 255, 0.7);
     letter-spacing: 6px;
     -unity-text-align: middle-center;
-    text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+    text-shadow: var(--shadow-text);
     margin-bottom: 2px;
 }
 
@@ -437,7 +487,7 @@
 }
 
 .game-over-rank-caption {
-    font-size: 10px;
+    font-size: var(--font-2xs);
     -unity-font-style: bold;
     color: rgba(255, 235, 170, 0.85);
     letter-spacing: 3px;
@@ -452,25 +502,25 @@
 }
 
 .game-over-rank-hash {
-    font-size: 36px;
+    font-size: var(--font-xl);
     -unity-font-style: bold;
     color: rgb(255, 200, 60);
     -unity-text-align: middle-right;
     margin-right: 0;
-    text-shadow: 0 2px 0 rgb(50, 25, 0);
+    text-shadow: var(--shadow-text);
 }
 
 .game-over-rank-number {
-    font-size: 36px;
+    font-size: var(--font-xl);
     -unity-font-style: bold;
     color: rgb(255, 255, 255);
     -unity-text-align: middle-left;
     letter-spacing: -1px;
-    text-shadow: 0 2px 0 rgb(50, 25, 0);
+    text-shadow: var(--shadow-text);
 }
 
 .game-over-rank-fallback {
-    font-size: 13px;
+    font-size: var(--font-xs);
     -unity-font-style: bold;
     color: rgba(220, 230, 255, 0.95);
     -unity-text-align: middle-center;
@@ -522,47 +572,44 @@
 }
 
 .game-over-angle-caption {
-    font-size: 11px;
+    font-size: var(--font-2xs);
     -unity-font-style: bold;
     color: rgba(255, 180, 180, 0.85);
     letter-spacing: 4px;
     -unity-text-align: middle-center;
-    text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+    text-shadow: var(--shadow-text);
     margin-bottom: 4px;
 }
 
+/* Value and the SAFE hint stack vertically — the hint used to be absolutely
+   positioned next to the big number and collided with it on device. */
 .game-over-angle-values {
     position: relative;
     width: 100%;
-    flex-direction: row;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
     margin-top: -8px;
 }
 
 .game-over-angle-value {
-    font-size: 26px;
+    font-size: var(--font-lg);
     -unity-font-style: bold;
     color: rgb(255, 130, 130);
     -unity-text-align: middle-center;
-    text-shadow: 0 2px 0 rgb(60, 10, 10);
+    text-shadow: var(--shadow-text);
     letter-spacing: 1px;
-    width: 100%;
-    padding-left: 12px;
-    margin: auto;
-    align-self: center;
+    -unity-text-align: middle-center;
 }
 
 .game-over-angle-safe {
-    position: absolute;
-    right: -12px;
-    bottom: -6px;
-    font-size: 7px;
+    font-size: var(--font-2xs);
     -unity-font-style: bold;
     color: rgba(255, 220, 60, 0.65);
     letter-spacing: 2px;
-    -unity-text-align: middle-right;
-    text-shadow: 0 1px 0 rgba(0, 0, 0, 0.3);
+    -unity-text-align: middle-center;
+    text-shadow: var(--shadow-text);
+    margin-top: -2px;
 }
 
 .game-over-extra-stats {
@@ -587,18 +634,18 @@
 }
 
 .game-over-extra-stats .end-stat-label {
-    font-size: 13px;
+    font-size: var(--font-xs);
     -unity-font-style: bold;
     color: rgba(220, 220, 230, 0.85);
     letter-spacing: 4px;
 }
 
 .game-over-extra-stats .end-stat-value {
-    font-size: 22px;
+    font-size: var(--font-md);
     -unity-font-style: bold;
     color: rgb(255, 255, 255);
     -unity-text-align: middle-right;
-    text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+    text-shadow: var(--shadow-text);
 }
 
 .game-over-extra-stats .end-stat-value-accent {
@@ -608,8 +655,8 @@
 .end-new-best {
     margin-top: 4px;
     margin-bottom: 10px;
-    padding: 4px 14px;
-    font-size: 18px;
+    padding: var(--space-1) var(--space-3);
+    font-size: var(--font-sm);
     -unity-font-style: bold;
     color: rgb(40, 25, 0);
     background-color: rgb(255, 220, 60);
@@ -628,11 +675,11 @@
 
 .game-over-restart-btn {
     width: 100%;
-    background-color: rgba(255, 200, 60, 0.18);
+    background-color: var(--color-gold-a18);
     border-width: 2px;
-    border-color: rgba(255, 200, 60, 0.6);
-    border-radius: 18px;
-    padding: 14px 10px;
+    border-color: var(--color-gold-a60);
+    border-radius: var(--radius-xl);
+    padding: var(--space-3) var(--space-2);
     transition-property: background-color, scale, border-color;
     transition-duration: 0.12s;
 }
@@ -649,7 +696,7 @@
 }
 
 .game-over-restart-label {
-    font-size: 20px;
+    font-size: var(--font-md);
     -unity-font-style: bold;
     color: rgb(255, 255, 255);
     letter-spacing: 4px;
@@ -665,8 +712,10 @@
     bottom: 0;
 }
 
-/* score top-right */
+/* score top-right — replaced by the combo panel, which now carries the
+   flip read-out. Kept hidden rather than deleted so the UXML stays valid. */
 .score-wrap {
+    display: none;
     position: absolute;
     right: 4%;
     top: 3%;
@@ -675,20 +724,21 @@
 }
 
 .score-label {
-    font-size: 38px;
+    font-size: var(--font-xl);
     -unity-font-style: bold;
-    color: rgb(255, 220, 60);
+    color: var(--color-gold-bright);
     -unity-text-align: upper-right;
-    text-shadow: 2px 3px 0 rgb(40, 20, 0);
+    text-shadow: var(--shadow-text);
 }
 
 .score-sub-label {
-    font-size: 14px;
+    font-size: var(--font-xs);
     -unity-font-style: bold;
-    color: rgba(255, 220, 60, 0.55);
+    color: var(--color-gold-a60);
     letter-spacing: 4px;
     margin-top: -4px;
     -unity-text-align: upper-right;
+    text-shadow: var(--shadow-text);
 }
 
 /* altitude top-left */
@@ -700,11 +750,23 @@
 }
 
 .altitude-label {
-    font-size: 26px;
+    font-size: var(--font-lg);
     -unity-font-style: bold;
     color: rgb(210, 235, 255);
     -unity-text-align: upper-left;
-    text-shadow: 2px 3px 0 rgb(15, 25, 55);
+    text-shadow: var(--shadow-text);
+}
+
+/* Run peak. With several dogs in the air, one dog's current height says
+   nothing about how the run is going — the best reached does. */
+.altitude-peak-label {
+    font-size: var(--font-xs);
+    -unity-font-style: bold;
+    color: rgba(255, 226, 150, 0.85);
+    -unity-text-align: upper-left;
+    letter-spacing: 1px;
+    text-shadow: var(--shadow-text);
+    margin-top: -2px;
 }
 
 
@@ -727,12 +789,9 @@
     transition-property: none;
 }
 
-.live-flip-wrap.live-flip-wrap--world.live-flip-wrap--lens-active .live-flip-bar {
-    scale: 0.8 0.8;
-    transition-property: scale;
-    transition-duration: 0.3s;
-    transition-timing-function: ease-out;
-}
+/* One constant size in every state. The old lens-active 0.8 was tuned against
+   a C#-side 0.5 panel compensation (net 0.4); once that compensation was
+   removed the lens-visible state rendered twice as big as designed. */
 
 /* combo root */
 .combo-root {
@@ -752,6 +811,11 @@
    LIVE FLIP COUNTER  (in-jump combo)
    tier escalation: zero → low → mid → high → hype → god
    Colors echo title palette (orange / purple / green / gold)
+
+   DELIBERATE TOKEN EXCEPTION: the tier/milestone font sizes and colours form
+   their own escalation ramp (bigger + hotter per tier). Snapping them onto the
+   global type scale would flatten the ramp, so they stay literal. Shadows do
+   use the shared token — the escalation lives in size and colour, not shadow.
    ═══════════════════════════════════════════════ */
 
 .live-flip-wrap {
@@ -774,13 +838,140 @@
     scale: 0.40 0.40;
 }
 
+/* fullscreen colour pop on big moments */
+.screen-flash {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    background-color: rgba(255, 200, 60, 0.55);
+}
+
+/* centre-stage announcement for a new dog joining the pack */
+.partner-banner {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 34%;
+    font-size: var(--font-3xl);
+    -unity-font-style: bold;
+    color: rgb(255, 220, 100);
+    -unity-text-align: middle-center;
+    letter-spacing: 4px;
+    text-shadow: var(--shadow-text-strong);
+    rotate: -4deg;
+    white-space: normal;
+}
+
+/* ═══════════ PARTNER INTRO (New Challenger / UFO) ═══════════
+   One overlay serving both styles; the controller shows only the pieces its
+   chosen style uses. Everything here is positioned and animated from C# —
+   these rules carry the LOOK, not the timing. */
+.partner-intro {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    overflow: hidden;
+}
+
+/* letterbox bars: parked fully off-frame, C# slides them in */
+.intro-bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 15%;
+    background-color: rgb(10, 8, 16);
+}
+
+.intro-bar--top {
+    top: 0;
+    translate: 0 -100%;
+}
+
+.intro-bar--bottom {
+    bottom: 0;
+    translate: 0 100%;
+}
+
+/* Slam-speed streaks: thin light bars whipping across during the charge.
+   Positions and motion come from C#; these carry only the look. */
+.intro-streaks {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    overflow: hidden;
+}
+
+.intro-streak {
+    position: absolute;
+    width: 34%;
+    height: 7px;
+    border-radius: 4px;
+    background-color: rgba(255, 255, 255, 0.9);
+    opacity: 0;
+}
+
+/* Impact ring: expands and fades from the meeting point. */
+.intro-shockwave {
+    position: absolute;
+    width: 150px;
+    height: 150px;
+    border-radius: 999px;
+    border-left-width: 6px;
+    border-right-width: 6px;
+    border-top-width: 6px;
+    border-bottom-width: 6px;
+    border-left-color: rgb(255, 255, 255);
+    border-right-color: rgb(255, 255, 255);
+    border-top-color: rgb(255, 255, 255);
+    border-bottom-color: rgb(255, 255, 255);
+    opacity: 0;
+}
+
+/* The incoming dog, tinted flat black — a shape, not a character, until it
+   lands. Headline sits ABOVE it: on a portrait panel the two overlap badly if
+   both are centred. */
+.intro-silhouette {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 20%;
+    height: 34%;
+    -unity-background-scale-mode: scale-to-fit;
+    -unity-background-image-tint-color: rgb(0, 0, 0);
+}
+
+/* font-3xl (64px) wrapped "CHALLENGER!" mid-word on a 406px-wide panel and grew
+   the label to 338px tall. 2xl with tighter tracking keeps each line on one row. */
+.intro-headline {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 17%;
+    font-size: var(--font-2xl);
+    -unity-font-style: bold;
+    color: rgb(255, 255, 255);
+    -unity-text-align: middle-center;
+    letter-spacing: 2px;
+    text-shadow: var(--shadow-text-strong);
+    rotate: -3deg;
+    white-space: normal;
+}
+
+/* abduction beam — the trapezoid gradient is a texture built in C#, because
+   UI Toolkit has no clip-path to cut a cone out of a box */
 .live-flip-stack {
     flex-direction: column;
     align-items: center;
     justify-content: center;
     position: relative;
-    min-width: 200px;
-    min-height: 110px;
+    min-width: 210px;
+    min-height: 170px;
 }
 
 .live-flip-aura {
@@ -814,48 +1005,48 @@
 .live-flip-aura-inner.tier-low {
     opacity: 0.50;
     background-color: rgba(90, 190, 255, 0.7);
-    scale: 0.70 0.70;
+    scale: 1.05 1.05;
 }
 .live-flip-aura-outer.tier-low {
     opacity: 0.20;
     background-color: rgba(90, 190, 255, 0.5);
-    scale: 0.55 0.55;
+    scale: 0.90 0.90;
 }
 
 /* tier-mid (2-4) — game gold */
 .live-flip-aura-inner.tier-mid {
     opacity: 0.65;
     background-color: rgba(255, 190, 50, 0.85);
-    scale: 0.85 0.85;
+    scale: 1.12 1.12;
 }
 .live-flip-aura-outer.tier-mid {
     opacity: 0.28;
     background-color: rgba(255, 165, 0, 0.6);
-    scale: 0.72 0.72;
+    scale: 0.97 0.97;
 }
 
 /* tier-high (5-9) — game orange (title color) */
 .live-flip-aura-inner.tier-high {
     opacity: 0.78;
     background-color: rgba(255, 120, 50, 0.9);
-    scale: 1.0 1.0;
+    scale: 1.20 1.20;
 }
 .live-flip-aura-outer.tier-high {
     opacity: 0.36;
     background-color: rgba(255, 90, 130, 0.7);
-    scale: 0.86 0.86;
+    scale: 1.06 1.06;
 }
 
 /* tier-hype (10-19) — magenta / purple (title purple) */
 .live-flip-aura-inner.tier-hype {
     opacity: 0.90;
     background-color: rgba(255, 80, 200, 0.92);
-    scale: 1.18 1.18;
+    scale: 1.28 1.28;
 }
 .live-flip-aura-outer.tier-hype {
     opacity: 0.46;
     background-color: rgba(160, 60, 220, 0.78);
-    scale: 1.02 1.02;
+    scale: 1.14 1.14;
 }
 
 /* tier-god (20+) — green/purple electric (title green) */
@@ -872,59 +1063,85 @@
 
 /* the big number itself */
 .live-flip-label {
-    font-size: 92px;
+    font-size: var(--font-4xl);
     -unity-font-style: bold;
     -unity-text-align: middle-center;
     color: rgb(255, 245, 200);
     letter-spacing: 2px;
-    text-shadow: 0 4px 0 rgb(35, 15, 60);
+    text-shadow: var(--shadow-text-strong);
     transition-property: color, font-size, letter-spacing;
     transition-duration: 0.2s;
     transition-timing-function: ease-out;
 }
 
 .live-flip-label.tier-live-zero {
-    font-size: 46px;
+    font-size: var(--font-2xl);
     opacity: 0;
     color: rgb(180, 200, 220);
 }
 
 .live-flip-label.tier-low {
-    font-size: 70px;
+    font-size: 96px;
     color: rgb(200, 245, 255);
-    text-shadow: 0 4px 0 rgb(10, 40, 70);
+    text-shadow: var(--shadow-text-strong);
 }
 
 .live-flip-label.tier-mid {
-    font-size: 86px;
+    font-size: 104px;
     color: rgb(255, 230, 100);
     letter-spacing: 3px;
-    text-shadow: 0 5px 0 rgb(80, 35, 0);
+    text-shadow: var(--shadow-text-strong);
 }
 
 .live-flip-label.tier-high {
-    font-size: 102px;
+    font-size: 112px;
     color: rgb(255, 165, 80);
     letter-spacing: 5px;
-    text-shadow: 0 6px 0 rgb(90, 30, 5);
+    text-shadow: var(--shadow-text-strong);
 }
 
 .live-flip-label.tier-hype {
-    font-size: 116px;
+    font-size: 122px;
     color: rgb(255, 130, 230);
     letter-spacing: 7px;
-    text-shadow: 0 7px 0 rgb(60, 0, 80);
+    text-shadow: var(--shadow-text-strong);
 }
 
 .live-flip-label.tier-god {
     font-size: 130px;
     color: rgb(190, 255, 150);
     letter-spacing: 9px;
-    text-shadow: 0 8px 0 rgb(40, 0, 90);
+    text-shadow: var(--shadow-text-strong);
+}
+
+/* dog-count chip inside the bubble, under the big number */
+/* per-dog live combo line inside the bubble (Bayonetta-style source rows) */
+.combo-partner-line {
+    margin-top: -4px;
+    font-size: var(--font-xl);
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    letter-spacing: 2px;
+    text-shadow: var(--shadow-text-strong);
+}
+
+/* multiplier stamp docked to the bubble's upper right — price-tag style */
+.combo-dogs-chip {
+    position: absolute;
+    top: -18%;
+    right: -34%;
+    font-size: var(--font-3xl);
+    -unity-font-style: bold;
+    color: rgb(255, 220, 80);
+    -unity-text-align: middle-center;
+    letter-spacing: 1px;
+    text-shadow: var(--shadow-text-strong);
+    rotate: 14deg;
 }
 
 /* progress bar to next flip */
 .live-flip-meter {
+    display: none;
     margin-top: 14px;
     width: 50%;
     height: 10px;
@@ -951,15 +1168,16 @@
 .live-flip-meter-fill.tier-hype      { background-color: rgb(255, 110, 220); }
 .live-flip-meter-fill.tier-god       { background-color: rgb(180, 255, 130); }
 
-/* milestone banner that pops at 5 / 10 / 20 / 50 / 100 */
+/* milestone banner that pops at 5 / 10 / 20 / 50 / 100 — a flow line UNDER the
+   number, inside the bubble */
 .live-flip-milestone {
-    margin-top: 18px;
+    margin-top: -4px;
     font-size: 34px;
     -unity-font-style: bold;
     -unity-text-align: middle-center;
     color: rgb(255, 255, 255);
     letter-spacing: 8px;
-    text-shadow: 0 4px 0 rgb(40, 0, 60);
+    text-shadow: var(--shadow-text-strong);
     opacity: 0;
     white-space: nowrap;
 }
@@ -967,34 +1185,34 @@
 .live-flip-milestone.ms-1 {
     font-size: 32px;
     color: rgb(255, 230, 100);
-    text-shadow: 0 4px 0 rgb(80, 35, 0);
+    text-shadow: var(--shadow-text-strong);
 }
 
 .live-flip-milestone.ms-2 {
     font-size: 38px;
     color: rgb(255, 165, 70);
-    text-shadow: 0 5px 0 rgb(90, 30, 0);
+    text-shadow: var(--shadow-text-strong);
 }
 
 .live-flip-milestone.ms-3 {
     font-size: 46px;
     color: rgb(255, 120, 220);
     letter-spacing: 10px;
-    text-shadow: 0 6px 0 rgb(60, 0, 70);
+    text-shadow: var(--shadow-text-strong);
 }
 
 .live-flip-milestone.ms-4 {
     font-size: 54px;
     color: rgb(190, 255, 140);
     letter-spacing: 12px;
-    text-shadow: 0 6px 0 rgb(40, 0, 90);
+    text-shadow: var(--shadow-text-strong);
 }
 
 .live-flip-milestone.ms-5 {
     font-size: 64px;
     color: rgb(255, 245, 200);
     letter-spacing: 14px;
-    text-shadow: 0 8px 0 rgb(60, 0, 100);
+    text-shadow: var(--shadow-text-strong);
 }
 
 .live-flip-label.idle-flash {
@@ -1011,41 +1229,41 @@
     color: rgb(255, 240, 120);
     -unity-text-align: middle-center;
     letter-spacing: 2px;
-    text-shadow: 0 4px 0 rgb(30, 10, 60);
+    text-shadow: var(--shadow-text-strong);
 }
 
 .combo-popup-label.tier-low {
     color: rgb(180, 240, 255);
     font-size: 56px;
-    text-shadow: 0 4px 0 rgb(10, 40, 60);
+    text-shadow: var(--shadow-text-strong);
 }
 
 .combo-popup-label.tier-mid {
     color: rgb(255, 220, 90);
     font-size: 70px;
     letter-spacing: 3px;
-    text-shadow: 0 5px 0 rgb(80, 35, 0);
+    text-shadow: var(--shadow-text-strong);
 }
 
 .combo-popup-label.tier-high {
     color: rgb(255, 150, 70);
     font-size: 86px;
     letter-spacing: 5px;
-    text-shadow: 0 6px 0 rgb(90, 25, 5);
+    text-shadow: var(--shadow-text-strong);
 }
 
 .combo-popup-label.tier-hype {
     color: rgb(255, 100, 220);
-    font-size: 102px;
+    font-size: 112px;
     letter-spacing: 7px;
-    text-shadow: 0 7px 0 rgb(60, 0, 80);
+    text-shadow: var(--shadow-text-strong);
 }
 
 .combo-popup-label.tier-god {
     color: rgb(180, 255, 130);
     font-size: 118px;
     letter-spacing: 9px;
-    text-shadow: 0 8px 0 rgb(40, 0, 90);
+    text-shadow: var(--shadow-text-strong);
 }
 
 .combo-popup-perfect {
@@ -1058,7 +1276,7 @@
     -unity-text-outline-color: rgb(128, 56, 158);
     letter-spacing: 7px;
     margin-bottom: 4px;
-    text-shadow: 0 4px 0 rgba(0, 0, 0, 0.65);
+    text-shadow: var(--shadow-text-strong);
     rotate: -4deg;
 }
 
@@ -1070,10 +1288,10 @@
     color: rgb(255, 255, 255);
     letter-spacing: 6px;
     margin-top: -6px;
-    text-shadow: 0 3px 0 rgb(40, 0, 60);
+    text-shadow: var(--shadow-text-strong);
 }
 
-.combo-popup-sub.tier-mid { color: rgb(255, 230, 120); text-shadow: 0 3px 0 rgb(80, 35, 0); }
+.combo-popup-sub.tier-mid { color: rgb(255, 230, 120); text-shadow: var(--shadow-text-strong); }
 .combo-popup-sub.tier-high { color: rgb(255, 175, 90); font-size: 30px; }
 .combo-popup-sub.tier-hype { color: rgb(255, 140, 230); font-size: 36px; letter-spacing: 10px; }
 .combo-popup-sub.tier-god { color: rgb(200, 255, 160); font-size: 42px; letter-spacing: 12px; }
@@ -1157,7 +1375,7 @@
     -unity-text-outline-width: 3px;
     -unity-text-outline-color: rgb(128, 56, 158);
     letter-spacing: 8px;
-    text-shadow: 0 5px 0 rgba(0, 0, 0, 0.7);
+    text-shadow: var(--shadow-text-strong);
     margin-bottom: 0;
     rotate: -3deg;
     white-space: normal;
@@ -1171,7 +1389,7 @@
     -unity-text-outline-width: 3px;
     -unity-text-outline-color: rgb(128, 56, 158);
     letter-spacing: 7px;
-    text-shadow: 0 5px 0 rgba(0, 0, 0, 0.7);
+    text-shadow: var(--shadow-text-strong);
     margin-top: 6px;
     rotate: 2deg;
     white-space: normal;
@@ -1201,7 +1419,7 @@
     -unity-text-outline-width: 3px;
     -unity-text-outline-color: rgb(52, 20, 70);
     letter-spacing: 5px;
-    text-shadow: 0 5px 0 rgba(0, 0, 0, 0.25);
+    text-shadow: var(--shadow-text-strong);
     padding-left: 6%;
     padding-right: 6%;
     rotate: -3deg;
@@ -1274,7 +1492,7 @@
     color: rgb(255, 200, 60);
     -unity-text-align: middle-center;
     letter-spacing: 6px;
-    text-shadow: 0 3px 0 rgba(0, 0, 0, 0.55);
+    text-shadow: var(--shadow-text-strong);
     margin-bottom: 4px;
 }
 
@@ -1291,7 +1509,7 @@
     color: rgb(255, 220, 60);
     -unity-text-align: middle-center;
     letter-spacing: 2px;
-    text-shadow: 0 5px 0 rgb(50, 25, 0);
+    text-shadow: var(--shadow-text-strong);
 }
 
 .game-end-time-label {
@@ -1311,7 +1529,7 @@
     color: rgb(255, 240, 120);
     -unity-text-align: middle-center;
     letter-spacing: 6px;
-    text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55);
+    text-shadow: var(--shadow-text-strong);
 }
 
 .end-stats-block {
@@ -1378,4 +1596,173 @@
 .game-end-action-btn:active {
     background-color: rgba(255, 200, 60, 0.5);
     scale: 0.95 0.95;
+}
+/* ═══════════ LATE OVERRIDES (order matters: these must beat tier-* rules) ═══════════ */
+
+/* milestone text inside the bubble is capped — the ms-* escalation sizes are
+   tuned for the old free-floating banner and would overflow the circle */
+.live-flip-stack .live-flip-milestone {
+    font-size: 24px;
+    letter-spacing: 4px;
+}
+
+/* multi-dog blaze: overrides the tier aura colours while the pack is alive */
+.combo-blaze .live-flip-label {
+    color: rgb(255, 236, 160);
+    text-shadow: var(--shadow-text-strong);
+}
+
+.combo-blaze .live-flip-aura-inner {
+    opacity: 1;
+    background-color: rgba(255, 84, 12, 0.95);
+    scale: 1.05 1.05;
+}
+
+.combo-blaze .live-flip-aura-outer {
+    opacity: 0.55;
+    background-color: rgba(255, 40, 24, 0.8);
+    scale: 0.95 0.95;
+}
+
+/* ═══════════ STATIC COMBO PANEL (screen-space, top right) ═══════════
+   Plain text, no card: the HUD it replaced was bare text too, and a boxed
+   panel fought with the painted background instead of sitting on it. */
+
+.combo-panel {
+    position: absolute;
+    right: 4%;
+    top: 3%;
+    align-items: flex-end;
+    flex-direction: column;
+    max-width: 52%;
+}
+
+.combo-panel-main {
+    align-items: flex-end;
+    flex-direction: column;
+}
+
+.combo-panel-caption {
+    font-size: var(--font-2xs);
+    -unity-font-style: bold;
+    color: var(--color-gold-a60);
+    letter-spacing: 6px;
+    -unity-text-align: middle-right;
+    margin-bottom: -6px;
+    text-shadow: var(--shadow-text);
+}
+
+.combo-panel-total-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.combo-panel-total {
+    font-size: var(--font-xl);
+    -unity-font-style: bold;
+    color: var(--color-gold-bright);
+    letter-spacing: 1px;
+    text-shadow: var(--shadow-text-strong);
+    -unity-text-align: middle-right;
+}
+
+.combo-panel-mult {
+    font-size: var(--font-xl);
+    -unity-font-style: bold;
+    color: rgb(255, 140, 60);
+    letter-spacing: 1px;
+    text-shadow: var(--shadow-text-strong);
+    margin-left: var(--space-2);
+}
+
+.combo-panel-rows {
+    align-items: flex-end;
+    flex-direction: column;
+    margin-top: 0;
+}
+
+/* one line per PARTNER dog — the headline already covers your own */
+.combo-panel-row {
+    flex-direction: row;
+    align-items: center;
+    margin-top: 1px;
+}
+
+.combo-panel-row-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: var(--radius-pill);
+    margin-right: var(--space-2);
+}
+
+.combo-panel-row-label {
+    font-size: var(--font-md);
+    -unity-font-style: bold;
+    color: rgb(255, 245, 225);
+    letter-spacing: 2px;
+    text-shadow: var(--shadow-text);
+}
+
+/* ═══════════ OFF-SCREEN DOG MARKERS ═══════════
+   The camera frames the pan and the dog about to land; dogs above that are
+   reported here instead of being zoomed into specks. */
+
+.dog-marker {
+    position: absolute;
+    align-items: center;
+    flex-direction: column;
+    translate: -50% -50%;
+}
+
+/* Bottom-edge markers stack the other way up, so the arrow always ends up
+   closest to the view edge it belongs to. */
+.dog-marker--below {
+    flex-direction: column-reverse;
+}
+
+.dog-marker-arrow {
+    font-size: var(--font-lg);
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    text-shadow: var(--shadow-text-strong);
+    margin-bottom: -8px;
+}
+
+.dog-marker--below .dog-marker-arrow {
+    margin-bottom: 0;
+    margin-top: -8px;
+}
+
+/* Live close-up of the dog: the arrow says where it is, this says how it is
+   spinning — the thing you actually need to judge a landing. */
+.dog-marker-view {
+    width: 52px;
+    height: 52px;
+    border-radius: 26px;
+    border-width: 2px;
+    overflow: hidden;
+    background-color: rgba(0, 0, 0, 0.25);
+    -unity-background-scale-mode: scale-and-crop;
+}
+
+/* Dark pill rather than tinted text: the marker can land on the pale kitchen
+   tiles or on open sky, and tinted text only reads on one of them. */
+.dog-marker-distance {
+    font-size: var(--font-xs);
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    letter-spacing: 1px;
+    color: rgb(255, 255, 255);
+    background-color: rgba(24, 20, 34, 0.72);
+    border-radius: 9px;
+    padding-left: 6px;
+    padding-right: 6px;
+    padding-top: 1px;
+    padding-bottom: 1px;
+    margin-top: 2px;
+}
+
+.dog-marker--below .dog-marker-distance {
+    margin-top: 0;
+    margin-bottom: 2px;
 }

@@ -22,6 +22,12 @@ public class PlayerController : MonoBehaviour
     public float maxBounceSpeed = 38f;
     public float bounceSpeedPerJumpHeight = 0.35f;
 
+    [Tooltip("Multiplier on the square-root height term. Higher = faster late-game climb. Growth stays unbounded, just gentler than linear.")]
+    public float sublinearGrowthScale = 8f;
+
+    [Tooltip("Extra bounce speed per clean landing already made this run. Without it the height ceiling is FIXED, not soft: with cap = A + B*sqrt(h) and h = cap^2/2g, the two equations meet at h = A^2/(sqrt(2g) - B)^2 and the run can never pass it. Tying part of the ceiling to landings made instead of height reached removes that fixed point — it cannot feed back into itself, so it raises the ceiling steadily without the runaway that linear height-scaling caused.")]
+    public float bounceSpeedPerLanding = 0.5f;
+
     [Header("Landing")]
     [Range(0f, 90f)]
     public float maxLandingAngle = 25f;
@@ -57,6 +63,8 @@ public class PlayerController : MonoBehaviour
     float _baselineY, _peakY;
     bool _highAltActive;
     int _lifetimeFlips;
+    int _cleanLandingsThisRun;
+    Vector3 _spawnLocalPosition;
 
     public int LastLandingFlips { get; private set; }
     public float LandingAngleDegreesFromUpright => AngleFromUpright();
@@ -67,7 +75,43 @@ public class PlayerController : MonoBehaviour
     public bool IsFlipHeld => _flipHeld && !_fallen;
     public float FlipHoldTime => _flipHoldTime;
     public float HeightAbovePlaySurface { get; private set; }
+
+    /// <summary>Live airborne flip count of THIS dog (partners track their own spin).</summary>
+    public int CurrentAirborneFlips => Mathf.FloorToInt(_airSpinDegrees / 330f);
+
+    /// <summary>Progress toward this dog's next full flip, 0..1 — drives the ring dots on its combo bubble.</summary>
+    public float CurrentFlipProgress =>
+        !_onTrampoline && !_fallen ? Mathf.Repeat(_airSpinDegrees, 330f) / 330f : 0f;
     public Transform PlayerRoot => transform.parent != null ? transform.parent : transform;
+
+    /// <summary>
+    /// Render layer every dog lives on. The close-up cameras cull to exactly
+    /// this layer, so the lens bubbles show the dog on clean glass instead of
+    /// whatever scenery happens to sit behind it — which is also what kept the
+    /// fused bubble's bands from ever matching each other. Physics is
+    /// unaffected: the 2D collision matrix has every pair enabled.
+    /// </summary>
+    public const int DogRenderLayer = 8;
+
+    void ApplyDogRenderLayer()
+    {
+        var root = PlayerRoot;
+        var all = root.GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < all.Length; i++)
+            all[i].gameObject.layer = DogRenderLayer;
+    }
+
+    /// <summary>
+    /// Scales the cached base gravity. Awake() already captured the rigidbody's
+    /// gravityScale, and the flip logic rewrites gravityScale from that cache every
+    /// frame, so partners must go through here instead of touching the rigidbody.
+    /// </summary>
+    public void ApplyGravityScaleMultiplier(float multiplier)
+    {
+        _defaultGravity *= multiplier;
+        if (_rb != null)
+            _rb.gravityScale = _defaultGravity;
+    }
 
     public void SetFlipInputManaged(bool managed)
     {
@@ -117,17 +161,29 @@ public class PlayerController : MonoBehaviour
             _flipHoldTime = 0f;
     }
 
+    public void RecenterToSpawn()
+    {
+        if (_rb == null) return;
+        var lp = transform.localPosition;
+        transform.localPosition = new Vector3(_spawnLocalPosition.x, lp.y, lp.z);
+        _rb.position = transform.position;
+        _rb.linearVelocity = new Vector2(0f, _rb.linearVelocity.y);
+    }
+
     public void ResetSessionScores()
     {
         _airSpinDegrees = 0f;
         _lifetimeFlips = 0;
+        _cleanLandingsThisRun = 0;
         GameplayEventBus.RaiseTotalLifetimeFlips(0);
     }
 
     void Awake()
     {
+        ApplyDogRenderLayer();
         _rb = GetComponent<Rigidbody2D>();
         _defaultGravity = _rb.gravityScale;
+        _spawnLocalPosition = transform.localPosition;
 
         if (freezeHorizontalPosition)
             _rb.constraints |= RigidbodyConstraints2D.FreezePositionX;
@@ -282,6 +338,24 @@ public class PlayerController : MonoBehaviour
         GameplayEventBus.RaiseExitedHighAir();
     }
 
+    /// <summary>
+    /// The title-screen tap that starts the game is rejected by OnFlipDown
+    /// (GameStarted is still false when the action fires), so a player who taps
+    /// and KEEPS holding never starts spinning. Called by the UI controller right
+    /// after the game starts to adopt that still-held press as a flip hold.
+    /// </summary>
+    public void AcceptPendingTouchHold()
+    {
+        if (_flipInputManaged || _fallen || _flipHeld) return;
+        var pointer = Pointer.current;
+        if (pointer == null || !pointer.press.isPressed) return;
+
+        _touchAccepted = true;
+        _flipHeld = true;
+        _flipHoldTime = 0f;
+        GameplayEventBus.RaiseFlipHoldStarted();
+    }
+
     void OnFlipDown(InputAction.CallbackContext ctx)
     {
         if (_flipInputManaged || _fallen || CrazyPanDogUIController.InputBlocked) return;
@@ -338,14 +412,24 @@ public class PlayerController : MonoBehaviour
     {
         if (_fallen) return;
 
+        if (AttractMode)
+        {
+            // Snap to upright + recenter so the next attract cycle starts from
+            // a known pose and the dog never drifts or lands at a fail-angle.
+            _rb.SetRotation(0f);
+            _rb.angularVelocity = 0f;
+            RecenterToSpawn();
+        }
+
         int flips = Mathf.FloorToInt(_airSpinDegrees / 330f);
         float angle = AngleFromUpright();
         float absAngle = Mathf.Abs(angle);
-        bool clean = absAngle <= maxLandingAngle;
+        bool clean = AttractMode || absAngle <= maxLandingAngle;
         bool perfect = absAngle <= perfectLandingAngle;
 
         var landing = new TrampolineLandingInfo
         {
+            Dog = this,
             JumpHeight = Mathf.Max(0f, _peakY - _baselineY),
             CompletedFullFlips = flips,
             LandingAngleDegreesFromUpright = angle,
@@ -370,7 +454,20 @@ public class PlayerController : MonoBehaviour
             multiplier = 1f + capped * bounceBonusPerFlip;
             if (perfect)
                 multiplier *= perfectLandingBounceMultiplier;
-            velocityCap += landing.JumpHeight * bounceSpeedPerJumpHeight;
+
+            // Sub-linear (square-root) growth instead of linear. Linear growth
+            // fed back into itself — a higher jump raised the cap, which allowed
+            // an even higher jump — and heights ran away into the thousands.
+            velocityCap += Mathf.Sqrt(Mathf.Max(0f, landing.JumpHeight))
+                           * bounceSpeedPerJumpHeight * sublinearGrowthScale;
+
+            // …but sqrt alone does hard-cap, contrary to what it looks like.
+            // Feeding the cap from height means cap and height chase each other
+            // to a fixed point and stop there. This second term is fed by
+            // LANDINGS instead, which no jump can accelerate, so the ceiling
+            // keeps rising for as long as the player keeps landing.
+            velocityCap += _cleanLandingsThisRun * bounceSpeedPerLanding;
+            _cleanLandingsThisRun++;
         }
 
         LastLandingFlips = flips;

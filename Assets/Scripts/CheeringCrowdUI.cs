@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -34,12 +35,25 @@ public class CheeringCrowdUI : MonoBehaviour
     VisualElement _girl;
     VisualElement _alien;
 
+    [Header("Multi-dog party gate")]
+    [Tooltip("With partners active, ALL living dogs must land cleanly within this window for the crowd to appear. A single clean landing while another dog is still airborne (or crashing) is not a party.")]
+    [SerializeField] float groupLandingWindowSeconds = 1.5f;
+
+    [Header("Multi-dog appearance")]
+    [Tooltip("With partners active, ONE clean landing is enough to bring the crowd in. The all-dogs-must-land gate above is what made them disappear almost entirely in the late game.")]
+    [SerializeField] bool looseGateWithPartners = true;
+    [Range(0f, 1f)]
+    [Tooltip("Cameo opacity once partners are in play. They still storm in and cheer — they just stop covering a screen that already has four dogs, four lenses and four counters on it. Solo they stay fully opaque.")]
+    [SerializeField] float cameoOpacityWithPartners = 0.45f;
+
     int _totalFlips;
     bool _titleCameoPlayed;
+    float _windowStartTime = float.NegativeInfinity;
+    int _cleanLandingsInWindow;
 
-    Coroutine _manRoutine;
-    Coroutine _girlRoutine;
-    Coroutine _alienRoutine;
+    // One live routine per person, keyed by element — the "only one at a time"
+    // rule without triplicating it across man/girl/alien.
+    readonly Dictionary<VisualElement, Coroutine> _routines = new();
 
     void Awake()
     {
@@ -51,6 +65,8 @@ public class CheeringCrowdUI : MonoBehaviour
         GameplayEventBus.TrampolineLanding += OnTrampolineLanding;
         GameplayEventBus.TotalLifetimeFlipsChanged += OnTotalFlipsChanged;
         GameplayEventBus.FlipHoldStarted += OnFlipHoldStarted;
+        GameplayEventBus.FallenOffSurface += OnFallenOffSurface;
+        GameplayEventBus.PlayerFell += OnPlayerFell;
         ResetCrowd();
     }
 
@@ -61,6 +77,8 @@ public class CheeringCrowdUI : MonoBehaviour
         GameplayEventBus.TrampolineLanding -= OnTrampolineLanding;
         GameplayEventBus.TotalLifetimeFlipsChanged -= OnTotalFlipsChanged;
         GameplayEventBus.FlipHoldStarted -= OnFlipHoldStarted;
+        GameplayEventBus.FallenOffSurface -= OnFallenOffSurface;
+        GameplayEventBus.PlayerFell -= OnPlayerFell;
         StopAllCrowdRoutines();
     }
 
@@ -99,6 +117,30 @@ public class CheeringCrowdUI : MonoBehaviour
     {
         if (!info.WasCleanLanding) return;
 
+        // With partners in play, one dog landing cleanly while its sibling is
+        // still airborne (or about to crash into the game-over screen) is not a
+        // party yet: every living dog has to touch down cleanly inside the
+        // window before the crowd storms in.
+        //
+        // That rule is why the crowd all but vanished once partners appeared —
+        // four dogs rarely land inside the same window. looseGateWithPartners
+        // drops it; the crowd comes back, just faded (see CameoOpacity).
+        if (GameplayEventBus.PartnersActive && !looseGateWithPartners)
+        {
+            if (Time.time - _windowStartTime > groupLandingWindowSeconds)
+            {
+                _windowStartTime = Time.time;
+                _cleanLandingsInWindow = 0;
+            }
+
+            _cleanLandingsInWindow++;
+            if (_cleanLandingsInWindow < CountLivingDogs())
+                return;
+
+            _windowStartTime = float.NegativeInfinity;
+            _cleanLandingsInWindow = 0;
+        }
+
         if (_totalFlips >= girlUnlockFlips)
             PlayCameo(_girl, slideFromLeft: false);
 
@@ -109,31 +151,56 @@ public class CheeringCrowdUI : MonoBehaviour
             PlayCameo(_alien, slideFromLeft: false);
     }
 
+    static int CountLivingDogs()
+    {
+        var players = FindObjectsByType<PlayerController>(FindObjectsSortMode.None);
+        int alive = 0;
+        for (int i = 0; i < players.Length; i++)
+            if (players[i] != null && !players[i].HasFallen)
+                alive++;
+        return Mathf.Max(1, alive);
+    }
+
+    void OnFallenOffSurface()
+    {
+        // Run is over — the game-over card owns the screen now. Any cameo mid-
+        // animation would sit on top of the TRY AGAIN button, so kill it hard.
+        StopAllCrowdRoutines();
+        HidePerson(_man);
+        HidePerson(_girl);
+        HidePerson(_alien);
+    }
+
+    void OnPlayerFell(PlayerController player)
+    {
+        // A dog dropped out mid-window; the group can no longer complete it.
+        _windowStartTime = float.NegativeInfinity;
+        _cleanLandingsInWindow = 0;
+    }
+
     void PlayCameo(VisualElement el, bool slideFromLeft)
     {
         if (el == null) return;
-
-        if (el == _man)
-        {
-            if (_manRoutine != null) StopCoroutine(_manRoutine);
-            _manRoutine = StartCoroutine(CameoRoutine(el, slideFromLeft, () => _manRoutine = null));
-        }
-        else if (el == _girl)
-        {
-            if (_girlRoutine != null) StopCoroutine(_girlRoutine);
-            _girlRoutine = StartCoroutine(CameoRoutine(el, slideFromLeft, () => _girlRoutine = null));
-        }
-        else if (el == _alien)
-        {
-            if (_alienRoutine != null) StopCoroutine(_alienRoutine);
-            _alienRoutine = StartCoroutine(CameoRoutine(el, slideFromLeft, () => _alienRoutine = null));
-        }
+        RunExclusive(el, CameoRoutine(el, slideFromLeft, () => _routines.Remove(el)));
     }
+
+    void RunExclusive(VisualElement el, IEnumerator routine)
+    {
+        if (_routines.TryGetValue(el, out var running) && running != null)
+            StopCoroutine(running);
+        _routines[el] = StartCoroutine(routine);
+    }
+
+    /// <summary>
+    /// Full opacity while the dog is alone; faded once the screen fills up.
+    /// </summary>
+    float CameoOpacity() =>
+        GameplayEventBus.PartnersActive ? Mathf.Clamp01(cameoOpacityWithPartners) : 1f;
 
     IEnumerator CameoRoutine(VisualElement el, bool slideFromLeft, System.Action onDone)
     {
         el.RemoveFromClassList("hidden");
-        el.style.opacity = 1f;
+        el.style.opacity = CameoOpacity();
         ResetPersonTransform(el);
 
         float offX = slideFromLeft ? -slideOffsetPixels : slideOffsetPixels;
@@ -245,9 +312,8 @@ public class CheeringCrowdUI : MonoBehaviour
 
     void StopAllCrowdRoutines()
     {
-        if (_manRoutine != null) StopCoroutine(_manRoutine);
-        if (_girlRoutine != null) StopCoroutine(_girlRoutine);
-        if (_alienRoutine != null) StopCoroutine(_alienRoutine);
-        _manRoutine = _girlRoutine = _alienRoutine = null;
+        foreach (var routine in _routines.Values)
+            if (routine != null) StopCoroutine(routine);
+        _routines.Clear();
     }
 }

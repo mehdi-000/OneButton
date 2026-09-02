@@ -4,10 +4,11 @@
         <ui:Button name="btn-profile" class="profile-chip">
             <ui:Label name="label-profile-name" text="Player" class="profile-chip-label"/>
         </ui:Button>
-        <ui:VisualElement picking-mode="Ignore" class="title-wrap">
+        <ui:VisualElement name="title-wrap" picking-mode="Ignore" class="title-wrap">
             <ui:VisualElement picking-mode="Ignore" class="title-image"/>
         </ui:VisualElement>
         <ui:Label name="play-prompt" text="hold space or hold screen to rotate" class="play-prompt"/>
+        <ui:Label name="tutorial-hint" picking-mode="Ignore" text="LAND ON YOUR BUTT!&#10;MORE SPINS = HIGHER BOUNCE" class="tutorial-hint"/>
         <ui:VisualElement picking-mode="Ignore" class="start-bottom-bar">
             <ui:Button name="btn-options" class="corner-btn">
                 <ui:Label text="OPTIONS" class="corner-btn-label"/>
@@ -87,13 +88,41 @@
             </ui:Button>
         </ui:VisualElement>
     </ui:VisualElement>
+    <ui:VisualElement name="screen-flash" picking-mode="Ignore" class="screen-flash hidden"/>
+    <ui:Label name="partner-banner" picking-mode="Ignore" text="SECOND DOG!" class="partner-banner hidden"/>
+    <ui:VisualElement name="partner-intro" picking-mode="Ignore" class="partner-intro hidden">
+        <ui:VisualElement name="intro-bar-top" picking-mode="Ignore" class="intro-bar intro-bar--top"/>
+        <ui:VisualElement name="intro-bar-bottom" picking-mode="Ignore" class="intro-bar intro-bar--bottom"/>
+        <ui:VisualElement name="intro-streaks" picking-mode="Ignore" class="intro-streaks">
+            <ui:VisualElement name="intro-streak-0" picking-mode="Ignore" class="intro-streak"/>
+            <ui:VisualElement name="intro-streak-1" picking-mode="Ignore" class="intro-streak"/>
+            <ui:VisualElement name="intro-streak-2" picking-mode="Ignore" class="intro-streak"/>
+            <ui:VisualElement name="intro-streak-3" picking-mode="Ignore" class="intro-streak"/>
+            <ui:VisualElement name="intro-streak-4" picking-mode="Ignore" class="intro-streak"/>
+        </ui:VisualElement>
+        <ui:VisualElement name="intro-shockwave" picking-mode="Ignore" class="intro-shockwave hidden"/>
+        <ui:VisualElement name="intro-silhouette" picking-mode="Ignore" class="intro-silhouette hidden"/>
+        <ui:Label name="intro-headline" picking-mode="Ignore" text="NEW CHALLENGER!" class="intro-headline hidden"/>
+    </ui:VisualElement>
+    <ui:Label name="fail-flash" picking-mode="Ignore" text="OUCH!" class="fail-flash hidden"/>
+    <ui:VisualElement name="combo-panel" picking-mode="Ignore" class="combo-panel hidden">
+        <ui:VisualElement name="combo-panel-main" picking-mode="Ignore" class="combo-panel-main">
+            <ui:Label name="combo-panel-caption" text="COMBO" picking-mode="Ignore" class="combo-panel-caption hidden"/>
+            <ui:VisualElement name="combo-panel-total-row" picking-mode="Ignore" class="combo-panel-total-row">
+                <ui:Label name="combo-panel-total" text="0000" picking-mode="Ignore" class="combo-panel-total"/>
+                <ui:Label name="combo-panel-mult" text="&#215;1.0" picking-mode="Ignore" class="combo-panel-mult"/>
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:VisualElement name="combo-panel-rows" picking-mode="Ignore" class="combo-panel-rows"/>
+    </ui:VisualElement>
     <ui:VisualElement name="game-hud" picking-mode="Ignore" class="game-hud hidden">
         <ui:VisualElement name="altitude-hud-wrap" picking-mode="Ignore" class="altitude-hud-wrap">
             <ui:Label name="altitude-label" text="" class="altitude-label"/>
+            <ui:Label name="altitude-peak-label" text="" class="altitude-peak-label hidden"/>
         </ui:VisualElement>
         <ui:VisualElement name="score-wrap" picking-mode="Ignore" class="score-wrap">
             <ui:Label name="score-label" text="0" class="score-label"/>
-            <ui:Label text="FLIPS" class="score-sub-label"/>
+            <ui:Label name="score-sub-label" text="FLIPS" class="score-sub-label"/>
         </ui:VisualElement>
         <ui:VisualElement name="combo-root" picking-mode="Ignore" class="combo-root"/>
     </ui:VisualElement>

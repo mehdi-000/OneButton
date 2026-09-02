@@ -119,6 +119,8 @@ public static class GameplayEventBus
 [Serializable]
 public struct TrampolineLandingInfo
 {
+    /// <summary>Which dog landed — combo banking credits per dog.</summary>
+    public PlayerController Dog;
     public float JumpHeight;
     public int CompletedFullFlips;
     public float LandingAngleDegreesFromUpright;

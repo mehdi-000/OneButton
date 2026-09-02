@@ -31,6 +31,7 @@ public class TitleAttractController : MonoBehaviour
         GameplayEventBus.FlipHoldStarted += OnPlayerStart;
         GameplayEventBus.TrampolineLanding += OnTrampolineLanding;
         _player.AttractMode = true;
+        _player.RecenterToSpawn();
 
         if (startLaunchVelocity > 0f)
             _rb.linearVelocity = new Vector2(_rb.linearVelocity.x, startLaunchVelocity);
@@ -46,6 +47,17 @@ public class TitleAttractController : MonoBehaviour
     }
 
     void OnPlayerStart() => StopAttract();
+
+    void Update()
+    {
+        // Touch start: the first pointer-down is rejected by PlayerController
+        // (GameStarted is still false at action time), so FlipHoldStarted never
+        // fires and the coroutine's yield-break paths can exit while the attract
+        // flip is still held — the dog then spins forever. This guard shuts the
+        // attract state down on ANY path into the game.
+        if (_player.AttractMode && CrazyPanDogUIController.GameStarted)
+            StopAttract();
+    }
 
     void OnTrampolineLanding(TrampolineLandingInfo _) => _landingSeen = true;
 
@@ -77,8 +89,14 @@ public class TitleAttractController : MonoBehaviour
             }
             firstCycle = false;
 
+            yield return WaitWhileOverlayOpen();
+            if (!_player.AttractMode || CrazyPanDogUIController.GameStarted) yield break;
+
             if (delayBeforeFlipPress > 0f)
                 yield return new WaitForSeconds(delayBeforeFlipPress);
+            if (!_player.AttractMode || CrazyPanDogUIController.GameStarted) yield break;
+
+            yield return WaitWhileOverlayOpen();
             if (!_player.AttractMode || CrazyPanDogUIController.GameStarted) yield break;
 
             _player.SetAttractFlipHeld(true);
@@ -88,6 +106,17 @@ public class TitleAttractController : MonoBehaviour
             if (!_player.AttractMode || CrazyPanDogUIController.GameStarted) yield break;
 
             _player.SetAttractFlipHeld(false);
+        }
+    }
+
+    IEnumerator WaitWhileOverlayOpen()
+    {
+        while (CrazyPanDogUIController.InputBlocked
+               && _player.AttractMode
+               && !CrazyPanDogUIController.GameStarted)
+        {
+            _player.SetAttractFlipHeld(false);
+            yield return null;
         }
     }
 }
