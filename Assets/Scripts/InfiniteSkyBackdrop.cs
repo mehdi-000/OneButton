@@ -34,7 +34,8 @@ public class InfiniteSkyBackdrop : MonoBehaviour
         new SkyZone { name = "High sky",   altitude = 400f,  top = new Color(0.18f, 0.45f, 0.85f), bottom = new Color(0.55f, 0.80f, 0.97f) },
         new SkyZone { name = "Stratos",    altitude = 900f,  top = new Color(0.09f, 0.13f, 0.42f), bottom = new Color(0.30f, 0.36f, 0.78f) },
         new SkyZone { name = "Space",      altitude = 1800f, top = new Color(0.02f, 0.02f, 0.08f), bottom = new Color(0.12f, 0.06f, 0.30f) },
-        new SkyZone { name = "Deep space", altitude = 3500f, top = new Color(0.01f, 0.00f, 0.03f), bottom = new Color(0.20f, 0.03f, 0.24f) },
+        new SkyZone { name = "Deep space", altitude = 3500f, top = Color.black, bottom = new Color(0.03f, 0.02f, 0.06f) },
+        new SkyZone { name = "Void",       altitude = 5200f, top = Color.black, bottom = Color.black },
     };
 
     [Header("Endless region")]
@@ -302,14 +303,10 @@ public class InfiniteSkyBackdrop : MonoBehaviour
             return;
         }
 
-        // Past the last zone: hue-cycle around deep space forever. The player
-        // keeps seeing something new instead of an endless flat void.
+        // Past the last zone: space. Black, endless, honest — the stars and
+        // planets carry the visuals from here on.
         var last = zones[zones.Length - 1];
-        float over = altitude - last.altitude;
-        float phase = cycleAltitude > 1f ? (over / cycleAltitude) % 1f : 0f;
-
-        Color tint = Color.HSVToRGB(phase, 0.85f, 1f);
-        top = Color.Lerp(last.top, tint * 0.25f, cycleIntensity);
-        bottom = Color.Lerp(last.bottom, tint * 0.6f, cycleIntensity);
+        top = last.top;
+        bottom = last.bottom;
     }
 }

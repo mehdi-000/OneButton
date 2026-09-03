@@ -59,6 +59,7 @@ public class OffscreenDogIndicators : MonoBehaviour
         public float BaseTop;
         public bool Above;
         public float Dodge;
+        public float Covered;   // 0..1, wie tief eine Lupe auf dem Slot sitzt
     }
 
     /// <summary>
@@ -331,6 +332,11 @@ public class OffscreenDogIndicators : MonoBehaviour
             m.Root.style.left = Mathf.Clamp(
                 m.X, markerSeparation * 0.5f, panelW - markerSeparation * 0.5f);
             m.Root.style.top = m.BaseTop + (m.Above ? -m.Dodge : m.Dodge);
+            // The lens wins: a bubble sitting ON the slot pushes the marker a
+            // few pixels away AND fades it out — reads as the marker slipping
+            // BEHIND the glass. (The markers live on the overlay panel, which
+            // always draws above world UI, so real z-ordering cannot do it.)
+            m.Root.style.opacity = 1f - 0.9f * m.Covered;
         }
     }
 
@@ -347,6 +353,7 @@ public class OffscreenDogIndicators : MonoBehaviour
         {
             var m = _visible[i];
             float target = 0f;
+            float covered = 0f;
 
             for (int li = 0; li < MagnifiyingLens.All.Count; li++)
             {
@@ -358,13 +365,16 @@ public class OffscreenDogIndicators : MonoBehaviour
                 if (sp.z < 0f) continue;
                 float rPx = r * pxPerWorld;
                 if (Mathf.Abs(sp.y - m.ScreenY) > rPx + 80f) continue;
-                if (Mathf.Abs(m.X - sp.x * panelPerScreen) > rPx * panelPerScreen + halfMarker) continue;
+                float clearance = rPx * panelPerScreen + halfMarker;
+                float dx = Mathf.Abs(m.X - sp.x * panelPerScreen);
+                if (dx > clearance) continue;
 
                 target = lensDodgePixels;
-                break;
+                covered = Mathf.Max(covered, 1f - dx / clearance);
             }
 
             m.Dodge = Mathf.Lerp(m.Dodge, target, 1f - Mathf.Exp(-8f * Time.deltaTime));
+            m.Covered = Mathf.Lerp(m.Covered, covered, 1f - Mathf.Exp(-8f * Time.deltaTime));
         }
     }
 

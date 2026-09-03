@@ -67,6 +67,13 @@ public class LensLayoutDirector : MonoBehaviour
     [Range(0.4f, 6f)]
     [SerializeField] float splitBandOrtho = 1.35f;
 
+    [Header("Column layout (experiment)")]
+    [Tooltip("EXPERIMENT: the fused bubble shows the dogs side by side in vertical COLUMNS, spatially matching their lanes (left dog = left column), instead of stacked bands. Turn off to return to the proven horizontal bands instantly.")]
+    [SerializeField] bool verticalColumns = true;
+    [Tooltip("Half-WIDTH each column shows, in world units. A dog is ~2.4 units long, so anything under ~1.4 crops it sideways.")]
+    [Range(0.8f, 4f)]
+    [SerializeField] float columnHalfWidth = 1.7f;
+
     /// <summary>Below this the lens is left entirely alone, so solo play is untouched.</summary>
     const float FusionEpsilon = 0.001f;
 
@@ -301,12 +308,20 @@ public class LensLayoutDirector : MonoBehaviour
                     stamp = Mathf.Min(stamp, _active[_group[k]].LayoutKey);
             }
 
-            // Order by height so the shared texture's bands match the world.
-            _group.Sort((x, y) => _active[x].DogStableCentre.y.CompareTo(_active[y].DogStableCentre.y));
+            // Columns: order by lane x, so the left dog owns the left column,
+            // forever. Bands: order by height so the stack matches the world.
+            if (verticalColumns)
+                _group.Sort((x, y) => _active[x].DogStableCentre.x.CompareTo(_active[y].DogStableCentre.x));
+            else
+                _group.Sort((x, y) => _active[x].DogStableCentre.y.CompareTo(_active[y].DogStableCentre.y));
 
-            // Lowest dog hosts: if the group breaks up on approach, the bubble
-            // that survives is already the one that matters.
+            // The LOWEST dog hosts either way: if the group breaks up on
+            // approach, the bubble that survives is already the one that
+            // matters.
             int host = _group[0];
+            for (int k = 1; k < _group.Count; k++)
+                if (_active[_group[k]].DogStableCentre.y < _active[host].DogStableCentre.y)
+                    host = _group[k];
             Color tint = _active[host].AccentColor;
 
             // How deeply the bubbles actually sit inside one another, from their
@@ -557,8 +572,21 @@ public class LensLayoutDirector : MonoBehaviour
                 lens.HostsLiveComposite = bandNow && isHost;
                 if (bandNow)
                 {
-                    var band = new Rect(0f, k / (float)_group.Count, 1f, 1f / _group.Count);
-                    lens.SetSplitView(shared, band, splitBandOrtho);
+                    Rect band;
+                    float ortho;
+                    if (verticalColumns)
+                    {
+                        band = new Rect(k / (float)_group.Count, 0f, 1f / _group.Count, 1f);
+                        // Ortho is the HALF-HEIGHT; solve it so the column's
+                        // half-width comes out at columnHalfWidth.
+                        ortho = columnHalfWidth * _group.Count * shared.height / (float)shared.width;
+                    }
+                    else
+                    {
+                        band = new Rect(0f, k / (float)_group.Count, 1f, 1f / _group.Count);
+                        ortho = splitBandOrtho;
+                    }
+                    lens.SetSplitView(shared, band, ortho);
                     if (bandSkyOk) lens.SetCloseCamBackground(bandSky);
                     if (isHost) lens.SetDisplayTexture(shared);
                     if (hostBubbleOk)

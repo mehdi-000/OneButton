@@ -912,10 +912,15 @@ MonoBehaviour:
     bottom: {r: 0.12, g: 0.06, b: 0.3, a: 1}
   - name: Deep space
     altitude: 3500
-    top: {r: 0.01, g: 0, b: 0.03, a: 1}
-    bottom: {r: 0.2, g: 0.03, b: 0.24, a: 1}
+    top: {r: 0, g: 0, b: 0, a: 1}
+    bottom: {r: 0.03, g: 0.02, b: 0.06, a: 1}
+  - name: Void
+    altitude: 5200
+    top: {r: 0, g: 0, b: 0, a: 1}
+    bottom: {r: 0, g: 0, b: 0, a: 1}
   cycleAltitude: 4000
   cycleIntensity: 0.45
+  artFadeSpan: 130
   paintCloseCamBackground: 1
   closeCamName: CloseCam
 --- !u!1001 &558749297
@@ -2836,6 +2841,8 @@ MonoBehaviour:
   fuseOverSeconds: 0.55
   fusedScale: 1.41
   splitBandOrtho: 1.35
+  verticalColumns: 1
+  columnHalfWidth: 1.7
 --- !u!4 &1690332936
 Transform:
   m_ObjectHideFlags: 0

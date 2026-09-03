@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en-us">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes">
+    <title>Crazy PanDog</title>
+    <style>
+      html, body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #1a1a1a;
+      }
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      #unity-canvas {
+        background: #1a1a1a;
+        /* Hard-lock the designed portrait aspect ratio so the game is letterboxed
+           to fit any window, iframe, or fullscreen, and never stretched to a wide
+           aspect. !important beats the inline width/height the Unity loader forces
+           on the canvas when entering fullscreen. */
+        height: 100% !important;
+        width: auto !important;
+        aspect-ratio: 1290 / 2796;
+        max-width: 100% !important;
+        max-height: 100% !important;
+      }
+      #unity-loading-bar {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        display: none;
+        width: 200px;
+      }
+      #unity-progress-bar-empty {
+        width: 200px;
+        height: 12px;
+        border: 2px solid #ffffff;
+        border-radius: 6px;
+      }
+      #unity-progress-bar-full {
+        width: 0%;
+        height: 12px;
+        background: #ffffff;
+        border-radius: 4px;
+      }
+      #unity-warning {
+        position: absolute;
+        left: 50%;
+        top: 5%;
+        transform: translate(-50%);
+        background: white;
+        padding: 10px;
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="unity-canvas" width=1290 height=2796 tabindex="-1"></canvas>
+    <div id="unity-loading-bar">
+      <div id="unity-progress-bar-empty">
+        <div id="unity-progress-bar-full"></div>
+      </div>
+    </div>
+    <div id="unity-warning"> </div>
+    <script>
+      var canvas = document.querySelector("#unity-canvas");
+
+      // Aspect ratio and letterboxing are handled in CSS (#unity-canvas), which
+      // survives the inline sizing the Unity loader applies in fullscreen.
+
+      function unityShowBanner(msg, type) {
+        var warningBanner = document.querySelector("#unity-warning");
+        function updateBannerVisibility() {
+          warningBanner.style.display = warningBanner.children.length ? 'block' : 'none';
+        }
+        var div = document.createElement('div');
+        div.innerHTML = msg;
+        warningBanner.appendChild(div);
+        if (type == 'error') div.style = 'background: red; padding: 10px;';
+        else {
+          if (type == 'warning') div.style = 'background: yellow; padding: 10px;';
+          setTimeout(function() {
+            warningBanner.removeChild(div);
+            updateBannerVisibility();
+          }, 5000);
+        }
+        updateBannerVisibility();
+      }
+
+      var buildUrl = "Build";
+      var loaderUrl = buildUrl + "/itchbuild_new.loader.js";
+      var config = {
+        arguments: [],
+        dataUrl: buildUrl + "/itchbuild_new.data.br",
+        frameworkUrl: buildUrl + "/itchbuild_new.framework.js.br",
+        codeUrl: buildUrl + "/itchbuild_new.wasm.br",
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "Strong Maybe",
+        productName: "Crazy PanDog",
+        productVersion: "1.0",
+        showBanner: unityShowBanner,
+      };
+
+      document.querySelector("#unity-loading-bar").style.display = "block";
+
+      var script = document.createElement("script");
+      script.src = loaderUrl;
+      script.onload = () => {
+        createUnityInstance(canvas, config, (progress) => {
+          document.querySelector("#unity-progress-bar-full").style.width = 100 * progress + "%";
+        }).then((unityInstance) => {
+          document.querySelector("#unity-loading-bar").style.display = "none";
+        }).catch((message) => {
+          alert(message);
+        });
+      };
+
+      document.body.appendChild(script);
+    </script>
+  </body>
+</html>
