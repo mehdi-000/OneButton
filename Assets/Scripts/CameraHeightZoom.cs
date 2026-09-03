@@ -36,6 +36,11 @@ public class CameraHeightZoom : MonoBehaviour
     [SerializeField] float baseOrthoSize = 12.12f;
     [Tooltip("World units of air kept below the pan, so it never sits flush on the screen edge.")]
     [SerializeField] float panBottomPadding = 6f;
+    [Tooltip("Pan padding as a fraction of frame HEIGHT — whichever of the two paddings is larger wins. The fixed padding alone shrank to a sliver as the zoom opened (6 units of an 800-unit frame is nothing), which is how the pan ended up glued invisibly to the bottom edge late in a run.")]
+    [Range(0f, 0.2f)]
+    [SerializeField] float panBottomPaddingFraction = 0.09f;
+    [Tooltip("Seconds the framing looks ahead along the landing dog's vertical velocity. Framing on the dog's CURRENT position meant every response started late — the frame began opening when the dog was already near the top, and began riding down when the pan was already needed. Leading the position by a fraction of a second moves the same camera earlier instead of faster.")]
+    [SerializeField] float landingLookAheadSeconds = 0.4f;
     [Tooltip("World units of headroom above the dog that is about to land.")]
     [SerializeField] float landingDogHeadroom = 7f;
     [Tooltip("Fraction of the pack's peak altitude folded into the top of the frame. This is the zoom-out: the landing dog alone keeps the frame tight forever, because after every bounce someone is near the pan again. A partial pull toward the peak lets the view open as the run escalates, without ever chasing it all the way and shrinking everything to specks. There used to be a second, wider influence that took over once every dog was airborne, and switching between the two was the reason the camera read as having two moods.")]
@@ -117,7 +122,12 @@ public class CameraHeightZoom : MonoBehaviour
         if (vcam == null || _transposer == null) return;
 
         float panY = panTarget != null ? panTarget.position.y : 0f;
-        float bottom = panY - panBottomPadding;
+        // Fraction-based padding reads the previous frame's ortho — the two
+        // feed each other, but the fraction is far below 1 so it settles
+        // within a couple of smoothed frames.
+        float orthoNow = float.IsNegativeInfinity(_ortho) ? BaseOrthoSize : _ortho;
+        float pad = Mathf.Max(panBottomPadding, panBottomPaddingFraction * 2f * orthoNow);
+        float bottom = panY - pad;
 
         if (!CrazyPanDogUIController.GameStarted)
         {
@@ -130,14 +140,23 @@ public class CameraHeightZoom : MonoBehaviour
         // toward the pack's PEAK (soft — this is the zoom-out as the run
         // escalates). The peak rises at once and fades slowly, so a dog coming
         // down does not immediately drag the view back to the pan with it.
-        ResolveDogSpan(panY, out float landingDogY, out float highestY);
+        ResolveDogSpan(panY, out float landingDogY, out float landingVy, out float highestY);
 
         float packNow = Mathf.Max(0f, highestY - panY);
         _packPeak = packNow > _packPeak
             ? packNow
             : Mathf.Lerp(_packPeak, packNow, 1f - Mathf.Exp(-packPeakDecay * Time.deltaTime));
 
-        float landingTop = landingDogY + landingDogHeadroom;
+        // Where the landing dog is ABOUT to be, not where it is — the camera's
+        // whole lateness problem, both directions. Never led below the pan:
+        // a hard bounce points sharply down for a frame and would otherwise
+        // yank the framing under the floor.
+        float landingLedY = Mathf.Max(panY, landingDogY + landingVy * landingLookAheadSeconds);
+
+        // Rising: the led position opens the frame before the dog gets there.
+        // Falling: the max() keeps the actual dog in charge, so the zoom target
+        // never drops a dog that is still on screen.
+        float landingTop = Mathf.Max(landingDogY, landingLedY) + landingDogHeadroom;
         float top = Mathf.Max(landingTop, panY + _packPeak * packAltitudeInfluence);
 
         float wanted = Mathf.Clamp((top - bottom) * 0.5f, BaseOrthoSize, maxOrthoSize);
@@ -195,8 +214,12 @@ public class CameraHeightZoom : MonoBehaviour
         float rise = Mathf.Max(0f, (landingDogY + travelHeadroom) - (bottom + 2f * maxOrthoSize));
         if (_zoomLatched)
         {
+            // The cap reads the LED position: a falling dog pulls the camera
+            // down while it is still high (the pan is back on screen before it
+            // is needed), a rising one releases the climb the moment it turns
+            // upward — the "in time" in both directions.
             float packRise = Mathf.Max(0f, (highestY + travelHeadroom) - (bottom + 2f * maxOrthoSize));
-            float landerCap = landingDogY - bottom - landingVisibleFraction * 2f * maxOrthoSize;
+            float landerCap = landingLedY - bottom - landingVisibleFraction * 2f * maxOrthoSize;
             rise = Mathf.Max(0f, Mathf.Min(packRise, landerCap));
         }
 
@@ -248,9 +271,10 @@ public class CameraHeightZoom : MonoBehaviour
     /// below the pan are skipped for the landing figure: one sitting in the pan
     /// would otherwise pin the frame to its minimum while the rest are still up.
     /// </summary>
-    void ResolveDogSpan(float panY, out float landingY, out float highestY)
+    void ResolveDogSpan(float panY, out float landingY, out float landingVy, out float highestY)
     {
         float lowest = float.PositiveInfinity;
+        float lowestVy = 0f;
         float highest = float.NegativeInfinity;
 
         if (_juggle == null) _juggle = FindAnyObjectByType<MultiPlayerJuggleController>();
@@ -258,20 +282,21 @@ public class CameraHeightZoom : MonoBehaviour
         {
             var partners = _juggle.Partners;
             for (int i = 0; i < partners.Count; i++)
-                Consider(partners[i], panY, ref lowest, ref highest);
+                Consider(partners[i], panY, ref lowest, ref lowestVy, ref highest);
         }
 
         if (_primary == null || _primary.HasFallen) _primary = ResolvePrimary();
-        Consider(_primary, panY, ref lowest, ref highest);
+        Consider(_primary, panY, ref lowest, ref lowestVy, ref highest);
 
         highestY = float.IsNegativeInfinity(highest) ? panY : highest;
 
         // Nothing inbound: hold the tightest useful frame rather than snapping
         // to whatever is left lying in the pan.
         landingY = float.IsPositiveInfinity(lowest) ? panY : lowest;
+        landingVy = float.IsPositiveInfinity(lowest) ? 0f : lowestVy;
     }
 
-    static void Consider(PlayerController dog, float panY, ref float lowest, ref float highest)
+    static void Consider(PlayerController dog, float panY, ref float lowest, ref float lowestVy, ref float highest)
     {
         if (dog == null || dog.HasFallen) return;
 
@@ -281,7 +306,11 @@ public class CameraHeightZoom : MonoBehaviour
         // height during the bounce, and excluding it right then handed the
         // "landing dog" role to someone far above — the camera sprang up and
         // took the pan off screen in the exact moment of the landing.
-        if (y > panY - 20f) lowest = Mathf.Min(lowest, y);
+        if (y > panY - 20f && y < lowest)
+        {
+            lowest = y;
+            lowestVy = dog.VerticalVelocity;
+        }
     }
 
     static PlayerController ResolvePrimary()

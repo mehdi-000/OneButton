@@ -76,6 +76,9 @@ public class PlayerController : MonoBehaviour
     public float FlipHoldTime => _flipHoldTime;
     public float HeightAbovePlaySurface { get; private set; }
 
+    /// <summary>Current vertical speed — the camera leads the landing dog by this.</summary>
+    public float VerticalVelocity => _rb != null ? _rb.linearVelocity.y : 0f;
+
     /// <summary>Live airborne flip count of THIS dog (partners track their own spin).</summary>
     public int CurrentAirborneFlips => Mathf.FloorToInt(_airSpinDegrees / 330f);
 
