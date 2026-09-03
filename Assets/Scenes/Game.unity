@@ -1614,7 +1614,7 @@ MonoBehaviour:
   packPeakDecay: 0.28
   maxOrthoSize: 420
   travelDogHeadroomFraction: 0.5
-  landingVisibleFraction: 0.35
+  landingVisibleFraction: 0.45
   expandSpeed: 1.5
   contractSpeed: 0.55
   positionSmoothSpeed: 4.5

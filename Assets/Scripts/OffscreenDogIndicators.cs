@@ -167,7 +167,7 @@ public class OffscreenDogIndicators : MonoBehaviour
         // constant, abrupt motion; a marker with a home is glanceable.
         _slotOrder.Clear();
         _slotOrder.AddRange(_dogs);
-        _slotOrder.Sort((a, b) => a.PlayerRoot.position.x.CompareTo(b.PlayerRoot.position.x));
+        _slotOrder.Sort((a, b) => StableLaneX(a).CompareTo(StableLaneX(b)));
         _slots.Clear();
         for (int i = 0; i < _slotOrder.Count; i++) _slots[_slotOrder[i]] = i;
     }
@@ -178,6 +178,13 @@ public class OffscreenDogIndicators : MonoBehaviour
         foreach (var d in dogs)
             if (d != null && !d.HasFallen && !d.PlayerRoot.name.Contains("Partner")) return d;
         return null;
+    }
+
+    /// <summary>Frozen lane x from the dog's lens (jitter-free ordering); live x as fallback.</summary>
+    static float StableLaneX(PlayerController dog)
+    {
+        var lens = MagnifiyingLens.ForDog(dog);
+        return lens != null ? lens.LaneAnchorX : dog.PlayerRoot.position.x;
     }
 
     Marker MarkerFor(PlayerController dog)

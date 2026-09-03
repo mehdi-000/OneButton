@@ -375,6 +375,15 @@ public class MagnifiyingLens : MonoBehaviour
     public float CurrentBadgeSide => _badgeBand >= 0 ? _badgeSide : 0f;
 
     /// <summary>
+    /// The dog's lane, frozen at the first frame it was seen. Everything that
+    /// orders things left-to-right (columns in the fused bubble, marker slots,
+    /// counter sides) sorts by THIS — the live body x jitters with the physics
+    /// and would let two close lanes swap their places mid-run.
+    /// </summary>
+    public float LaneAnchorX { get; private set; }
+    bool _laneAnchored;
+
+    /// <summary>
     /// While this dog is displayed inside a fused bubble, its combo counter
     /// docks beside that bubble — on the side its dog actually is (left dogs
     /// left, right dogs right), spread evenly among the counters sharing that
@@ -498,6 +507,12 @@ public class MagnifiyingLens : MonoBehaviour
 
     void LateUpdate()
     {
+        if (!_laneAnchored)
+        {
+            LaneAnchorX = DogStableCentre.x;
+            _laneAnchored = true;
+        }
+
         // UIDocument panels can rebuild their tree (panel-settings changes,
         // editor domain reloads) — cached element refs then point into a
         // discarded tree and every style write vanishes. Same guard as the

@@ -311,7 +311,11 @@ public class LensLayoutDirector : MonoBehaviour
             // Columns: order by lane x, so the left dog owns the left column,
             // forever. Bands: order by height so the stack matches the world.
             if (verticalColumns)
-                _group.Sort((x, y) => _active[x].DogStableCentre.x.CompareTo(_active[y].DogStableCentre.x));
+                _group.Sort((x, y) =>
+                {
+                    int byLane = _active[x].LaneAnchorX.CompareTo(_active[y].LaneAnchorX);
+                    return byLane != 0 ? byLane : _active[x].LayoutKey.CompareTo(_active[y].LayoutKey);
+                });
             else
                 _group.Sort((x, y) => _active[x].DogStableCentre.y.CompareTo(_active[y].DogStableCentre.y));
 
@@ -471,22 +475,25 @@ public class LensLayoutDirector : MonoBehaviour
                 bandSky = InfiniteSkyBackdrop.Instance.SkyColorAtWorldY(_active[host].DogStableCentre.y);
                 bandSkyOk = true;
             }
+            // Balanced and rock-stable: rank the members by their frozen lane
+            // anchor — the left half of the group docks its counters left, the
+            // right half right. Four dogs always split 2/2, and nothing can
+            // ever flip sides mid-run, because the anchors never move.
             _badgeSides.Clear();
             _badgeSlots.Clear();
             int leftCount = 0, rightCount = 0;
             for (int k = 0; k < _group.Count; k++)
             {
                 var l = _active[_group[k]];
-                float dx = l.DogStableCentre.x - centre.x;
-                // Sticky side: a dog hovering exactly over the centre line
-                // would flip its counter left/right every frame, and the
-                // smoothed counter then parks ON the bubble between the two.
-                // The side only changes once the dog is CLEARLY on the other
-                // side; dead-centre newcomers alternate by band.
-                float prev = l.CurrentBadgeSide;
-                float side = Mathf.Abs(dx) > l.BubbleBaseWorldRadius * 0.15f
-                    ? Mathf.Sign(dx)
-                    : (prev != 0f ? prev : (k % 2 == 0 ? -1f : 1f));
+                int rank = 0;
+                for (int j = 0; j < _group.Count; j++)
+                {
+                    if (j == k) continue;
+                    var o = _active[_group[j]];
+                    if (o.LaneAnchorX < l.LaneAnchorX ||
+                        (o.LaneAnchorX == l.LaneAnchorX && o.LayoutKey < l.LayoutKey)) rank++;
+                }
+                float side = rank < (_group.Count + 1) / 2 ? -1f : 1f;
                 _badgeSides.Add(side);
                 _badgeSlots.Add(side < 0f ? leftCount++ : rightCount++);
             }

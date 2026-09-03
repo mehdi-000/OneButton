@@ -2573,7 +2573,7 @@ public class CrazyPanDogUIController : MonoBehaviour
         float r0 = lens.BubbleBaseWorldRadius;
         return new Vector3(
             fc.x + side * (fr + r0 * 0.95f),
-            fc.y + (slot - (slots - 1) * 0.5f) * r0 * 1.35f,
+            fc.y + (slot - (slots - 1) * 0.5f) * r0 * 1.7f,
             fallback.z);
     }
 

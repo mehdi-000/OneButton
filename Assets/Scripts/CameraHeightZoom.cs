@@ -50,7 +50,7 @@ public class CameraHeightZoom : MonoBehaviour
     [SerializeField] float travelDogHeadroomFraction = 0.5f;
     [Tooltip("While travelling, the dog about to land is kept at least this fraction of the frame height above the bottom edge — the camera rides down with it rather than losing it out of the bottom.")]
     [Range(0.05f, 0.6f)]
-    [SerializeField] float landingVisibleFraction = 0.35f;
+    [SerializeField] float landingVisibleFraction = 0.45f;
 
     [Header("Smoothing")]
     [Tooltip("How fast the frame opens up. It must not lose an incoming dog.")]
@@ -219,9 +219,15 @@ public class CameraHeightZoom : MonoBehaviour
                 0f);
         }
 
+        // Down is urgent, up is comfort: the frame chasing a falling landing
+        // dog must not lag half a screen behind, while drifting up with the
+        // pack may stay lazy.
+        float followSpeed = target.y < _baseFollowOffset.y
+            ? positionSmoothSpeed * 2.2f
+            : positionSmoothSpeed;
         _baseFollowOffset = Vector3.Lerp(
             _baseFollowOffset, target,
-            1f - Mathf.Exp(-positionSmoothSpeed * Time.deltaTime));
+            1f - Mathf.Exp(-followSpeed * Time.deltaTime));
 
         // Shake is applied on top and thrown away next frame, so it can never
         // become part of the camera's resting position.
@@ -271,7 +277,11 @@ public class CameraHeightZoom : MonoBehaviour
 
         float y = dog.transform.position.y;
         highest = Mathf.Max(highest, y);
-        if (y > panY) lowest = Mathf.Min(lowest, y);
+        // Slack below the pan: the landing dog dips to (and briefly under) pan
+        // height during the bounce, and excluding it right then handed the
+        // "landing dog" role to someone far above — the camera sprang up and
+        // took the pan off screen in the exact moment of the landing.
+        if (y > panY - 20f) lowest = Mathf.Min(lowest, y);
     }
 
     static PlayerController ResolvePrimary()

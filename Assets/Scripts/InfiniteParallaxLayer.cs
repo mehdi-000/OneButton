@@ -74,7 +74,8 @@ public class InfiniteParallaxLayer : MonoBehaviour
         var e = new PoolEntry { Sprite = sp, Weight = 1f, SizeMulMin = 1f, SizeMulMax = 1f };
         // Planeten: seltener, dafuer GROSS und mit grosser Spannweite — mal
         // Murmel am Horizont, mal halber Bildschirm.
-        if (n.Contains("planet")) { e.Weight = 0.45f; e.SizeMulMin = 1.6f; e.SizeMulMax = 3.6f; }
+        // Wenige, aber stattliche Planeten: kleine Monde in Massen lenken nur ab.
+        if (n.Contains("planet")) { e.Weight = 0.25f; e.SizeMulMin = 2.2f; e.SizeMulMax = 3.6f; }
         if (n.Contains("selten") || n.Contains("rare") || n.Contains("ufo")) e.Weight = 0.12f;
         if (n.Contains("gross") || n.Contains("big")) { e.SizeMulMin *= 1.6f; e.SizeMulMax *= 1.6f; }
         if (n.Contains("klein") || n.Contains("small")) { e.SizeMulMin *= 0.6f; e.SizeMulMax *= 0.6f; }
