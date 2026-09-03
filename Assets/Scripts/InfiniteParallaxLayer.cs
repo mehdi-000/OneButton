@@ -55,8 +55,9 @@ public class InfiniteParallaxLayer : MonoBehaviour
     struct PoolEntry
     {
         public Sprite Sprite;
-        public float Weight;    // relative Haeufigkeit
-        public float SizeMul;   // Multiplikator auf minSize..maxSize
+        public float Weight;       // relative Haeufigkeit
+        public float SizeMulMin;   // Groessen-Spanne (Multiplikator auf minSize..maxSize)
+        public float SizeMulMax;
     }
 
     /// <summary>
@@ -70,10 +71,13 @@ public class InfiniteParallaxLayer : MonoBehaviour
     static PoolEntry MakeEntry(Sprite sp)
     {
         string n = sp.name.ToLowerInvariant();
-        var e = new PoolEntry { Sprite = sp, Weight = 1f, SizeMul = 1f };
+        var e = new PoolEntry { Sprite = sp, Weight = 1f, SizeMulMin = 1f, SizeMulMax = 1f };
+        // Planeten: seltener, dafuer GROSS und mit grosser Spannweite — mal
+        // Murmel am Horizont, mal halber Bildschirm.
+        if (n.Contains("planet")) { e.Weight = 0.45f; e.SizeMulMin = 1.6f; e.SizeMulMax = 3.6f; }
         if (n.Contains("selten") || n.Contains("rare") || n.Contains("ufo")) e.Weight = 0.12f;
-        if (n.Contains("gross") || n.Contains("big")) e.SizeMul = 1.6f;
-        if (n.Contains("klein") || n.Contains("small")) e.SizeMul = 0.6f;
+        if (n.Contains("gross") || n.Contains("big")) { e.SizeMulMin *= 1.6f; e.SizeMulMax *= 1.6f; }
+        if (n.Contains("klein") || n.Contains("small")) { e.SizeMulMin *= 0.6f; e.SizeMulMax *= 0.6f; }
         return e;
     }
 
@@ -148,7 +152,7 @@ public class InfiniteParallaxLayer : MonoBehaviour
             _points[i] = go.transform;
             _renderers[i] = sr;
             _cell[i] = new Vector2(Random.value, Random.value);
-            _sizeJitter[i] = Random.Range(minSize, maxSize) * entry.SizeMul;
+            _sizeJitter[i] = Random.Range(minSize, maxSize) * Random.Range(entry.SizeMulMin, entry.SizeMulMax);
         }
     }
 

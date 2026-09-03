@@ -34,8 +34,8 @@ public class InfiniteSkyBackdrop : MonoBehaviour
         new SkyZone { name = "High sky",   altitude = 400f,  top = new Color(0.18f, 0.45f, 0.85f), bottom = new Color(0.55f, 0.80f, 0.97f) },
         new SkyZone { name = "Stratos",    altitude = 900f,  top = new Color(0.09f, 0.13f, 0.42f), bottom = new Color(0.30f, 0.36f, 0.78f) },
         new SkyZone { name = "Space",      altitude = 1800f, top = new Color(0.02f, 0.02f, 0.08f), bottom = new Color(0.12f, 0.06f, 0.30f) },
-        new SkyZone { name = "Deep space", altitude = 3500f, top = Color.black, bottom = new Color(0.03f, 0.02f, 0.06f) },
-        new SkyZone { name = "Void",       altitude = 5200f, top = Color.black, bottom = Color.black },
+        new SkyZone { name = "Deep space", altitude = 3500f, top = new Color(0.024f, 0.012f, 0.051f), bottom = new Color(0.078f, 0.039f, 0.118f) },
+        new SkyZone { name = "Void",       altitude = 5200f, top = new Color(0.016f, 0.008f, 0.039f), bottom = new Color(0.039f, 0.020f, 0.078f) },
     };
 
     [Header("Endless region")]

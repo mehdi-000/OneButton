@@ -21,8 +21,9 @@ public class OffscreenDogIndicators : MonoBehaviour
     [Tooltip("Horizontal distance between marker slots, as a fraction of the screen width. The slots form a tight centred block in lane order.")]
     [Range(0.1f, 0.3f)]
     [SerializeField] float slotSpacingFraction = 0.14f;
-    [Tooltip("How far a marker glides toward the screen edge while a lens bubble sits on its slot — vertical, eased, no sideways jumping.")]
+    [Tooltip("How far a marker glides toward the screen edge while a lens bubble sits on its slot — vertical, eased, no sideways jumping and no fading.")]
     [SerializeField] float lensDodgePixels = 26f;
+
     [Tooltip("Fraction of screen height kept clear at the top, so markers hang below the score HUD instead of colliding with it.")]
     [Range(0f, 0.4f)]
     [SerializeField] float topInsetFraction = 0.045f;
@@ -58,8 +59,7 @@ public class OffscreenDogIndicators : MonoBehaviour
         public float ScreenY;
         public float BaseTop;
         public bool Above;
-        public float Dodge;
-        public float Covered;   // 0..1, wie tief eine Lupe auf dem Slot sitzt
+        public float Dodge;     // vertikales Ausweichen, wenn eine Lupe auf dem Slot sitzt
     }
 
     /// <summary>
@@ -321,9 +321,9 @@ public class OffscreenDogIndicators : MonoBehaviour
         if (_visible.Count == 0 || panelW <= 1f)
             return;
 
-        // The fixed lane slots never move sideways. When a lens bubble sits on
-        // a slot, that marker glides a few pixels toward the screen edge and
-        // back — vertical, eased, behind the glass. No sideways jumping.
+        // When a lens bubble sits on a slot, that marker glides a few pixels
+        // toward the screen edge and back — vertical, eased, always fully
+        // opaque. No fading, no sideways jumping.
         VerticalLensDodge();
 
         for (int i = 0; i < _visible.Count; i++)
@@ -332,11 +332,7 @@ public class OffscreenDogIndicators : MonoBehaviour
             m.Root.style.left = Mathf.Clamp(
                 m.X, markerSeparation * 0.5f, panelW - markerSeparation * 0.5f);
             m.Root.style.top = m.BaseTop + (m.Above ? -m.Dodge : m.Dodge);
-            // The lens wins: a bubble sitting ON the slot pushes the marker a
-            // few pixels away AND fades it out — reads as the marker slipping
-            // BEHIND the glass. (The markers live on the overlay panel, which
-            // always draws above world UI, so real z-ordering cannot do it.)
-            m.Root.style.opacity = 1f - 0.9f * m.Covered;
+            m.Root.style.opacity = 1f;
         }
     }
 
@@ -353,7 +349,6 @@ public class OffscreenDogIndicators : MonoBehaviour
         {
             var m = _visible[i];
             float target = 0f;
-            float covered = 0f;
 
             for (int li = 0; li < MagnifiyingLens.All.Count; li++)
             {
@@ -370,11 +365,10 @@ public class OffscreenDogIndicators : MonoBehaviour
                 if (dx > clearance) continue;
 
                 target = lensDodgePixels;
-                covered = Mathf.Max(covered, 1f - dx / clearance);
+                break;
             }
 
             m.Dodge = Mathf.Lerp(m.Dodge, target, 1f - Mathf.Exp(-8f * Time.deltaTime));
-            m.Covered = Mathf.Lerp(m.Covered, covered, 1f - Mathf.Exp(-8f * Time.deltaTime));
         }
     }
 

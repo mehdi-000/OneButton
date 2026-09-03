@@ -913,12 +913,12 @@ MonoBehaviour:
     bottom: {r: 0.12, g: 0.06, b: 0.3, a: 1}
   - name: Deep space
     altitude: 3500
-    top: {r: 0, g: 0, b: 0, a: 1}
-    bottom: {r: 0.03, g: 0.02, b: 0.06, a: 1}
+    top: {r: 0.024, g: 0.012, b: 0.051, a: 1}
+    bottom: {r: 0.078, g: 0.039, b: 0.118, a: 1}
   - name: Void
     altitude: 5200
-    top: {r: 0, g: 0, b: 0, a: 1}
-    bottom: {r: 0, g: 0, b: 0, a: 1}
+    top: {r: 0.016, g: 0.008, b: 0.039, a: 1}
+    bottom: {r: 0.039, g: 0.02, b: 0.078, a: 1}
   cycleAltitude: 4000
   cycleIntensity: 0.45
   artFadeSpan: 130
