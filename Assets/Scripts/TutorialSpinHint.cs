@@ -15,8 +15,11 @@ public class TutorialSpinHint : MonoBehaviour
     // for a full turn, which renders as a polygon. 192 keeps them round.
     const int CurveSegments = 192;
 
-    [SerializeField] Color color = new Color(1f, 1f, 1f, 0.92f);
-    [SerializeField] float lineWidth = 0.115f;
+    [SerializeField] Color color = new Color(1f, 0.97f, 0.9f, 0.96f);
+    [Tooltip("Ink outline drawn under the stroke — same trick as the painted art's purple outlines.")]
+    [SerializeField] Color outlineColor = new Color(0.40f, 0.30f, 0.62f, 0.9f);
+    [SerializeField] float lineWidth = 0.13f;
+    [SerializeField] float outlineExtra = 1.85f;
     [Tooltip("Viewport anchor where the hint text sits (the arrow's tail).")]
     [SerializeField] Vector2 textAnchorViewport = new Vector2(0.24f, 0.84f);
     [Tooltip("Viewport point the FIXED part of the arrow is composed against — the middle of the attract dog's flight path. The bow and curls are built from this, never from the dog's live position, so they keep their shape while the tip tracks it.")]
@@ -54,6 +57,10 @@ public class TutorialSpinHint : MonoBehaviour
     bool _dogInitialized;
     LineRenderer _curve;
     LineRenderer _head;
+    LineRenderer _curveOutline;
+    LineRenderer _headOutline;
+    Vector3[] _pts;
+    readonly Vector3[] _headPts = new Vector3[3];
 
     void Awake()
     {
@@ -66,15 +73,18 @@ public class TutorialSpinHint : MonoBehaviour
         for (int i = transform.childCount - 1; i >= 0; i--)
         {
             var c = transform.GetChild(i);
-            if (c.name == "hint-curve" || c.name == "hint-head")
+            if (c.name.StartsWith("hint-curve") || c.name.StartsWith("hint-head"))
                 Destroy(c.gameObject);
         }
 
-        _curve = CreateLine("hint-curve", CurveSegments + 1);
-        _head = CreateLine("hint-head", 3);
+        _pts = new Vector3[CurveSegments + 1];
+        _curveOutline = CreateLine("hint-curve-outline", CurveSegments + 1, outlineColor, lineWidth * outlineExtra, sortingOrder - 1);
+        _curve = CreateLine("hint-curve", CurveSegments + 1, color, lineWidth, sortingOrder);
+        _headOutline = CreateLine("hint-head-outline", 3, outlineColor, lineWidth * outlineExtra * 1.25f, sortingOrder - 1);
+        _head = CreateLine("hint-head", 3, color, lineWidth * 1.25f, sortingOrder);
     }
 
-    LineRenderer CreateLine(string childName, int positions)
+    LineRenderer CreateLine(string childName, int positions, Color c, float width, int order)
     {
         var go = new GameObject(childName);
         go.transform.SetParent(transform, false);
@@ -82,9 +92,16 @@ public class TutorialSpinHint : MonoBehaviour
         lr.positionCount = positions;
         lr.useWorldSpace = true;
         lr.material = new Material(Shader.Find("Sprites/Default"));
-        lr.startColor = lr.endColor = color;
-        lr.startWidth = lr.endWidth = lineWidth;
-        lr.sortingOrder = sortingOrder;
+        lr.startColor = lr.endColor = c;
+        // Taper: thin where it leaves the text, swelling toward the business
+        // end — a pen stroke, not a wire. Round caps and corners kill the
+        // polygon look on the curls.
+        lr.widthMultiplier = width;
+        lr.widthCurve = new AnimationCurve(
+            new Keyframe(0f, 0.55f), new Keyframe(0.7f, 1f), new Keyframe(1f, 1.12f));
+        lr.numCapVertices = 8;
+        lr.numCornerVertices = 8;
+        lr.sortingOrder = order;
         return lr;
     }
 
@@ -92,6 +109,8 @@ public class TutorialSpinHint : MonoBehaviour
     {
         if (_curve != null) _curve.enabled = false;
         if (_head != null) _head.enabled = false;
+        if (_curveOutline != null) _curveOutline.enabled = false;
+        if (_headOutline != null) _headOutline.enabled = false;
     }
 
     void OnDestroy()
@@ -100,6 +119,8 @@ public class TutorialSpinHint : MonoBehaviour
         // component destruction as frozen orphans (a stray mini-arrow mid-game).
         if (_curve != null) Destroy(_curve.gameObject);
         if (_head != null) Destroy(_head.gameObject);
+        if (_curveOutline != null) Destroy(_curveOutline.gameObject);
+        if (_headOutline != null) Destroy(_headOutline.gameObject);
     }
 
     void LateUpdate()
@@ -108,6 +129,8 @@ public class TutorialSpinHint : MonoBehaviour
             && !CrazyPanDogUIController.InputBlocked;
         _curve.enabled = show;
         _head.enabled = show;
+        _curveOutline.enabled = show;
+        _headOutline.enabled = show;
         if (!show) return;
 
         if (_cam == null) _cam = Camera.main;
@@ -228,7 +251,7 @@ public class TutorialSpinHint : MonoBehaviour
                     p += pending * (1f - k * k * (3f - 2f * k));
                 }
                 p.z = z;
-                _curve.SetPosition(idx++, p);
+                _pts[idx++] = p;
             }
             pending = Vector3.zero;
         }
@@ -251,7 +274,7 @@ public class TutorialSpinHint : MonoBehaviour
                 float a = a0 + f * Mathf.PI * 2f;
                 last = c + new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * r;
                 last.z = z;
-                _curve.SetPosition(idx++, last);
+                _pts[idx++] = last;
             }
             // Hand the exit offset to whatever follows instead of snapping back.
             pending = last - B(uTo);
@@ -282,19 +305,24 @@ public class TutorialSpinHint : MonoBehaviour
             float w = 1 - u;
             Vector3 p = w * w * w * e0 + 3f * w * w * u * f1 + 3f * w * u * u * f2 + u * u * u * tip;
             p.z = z;
-            _curve.SetPosition(idx++, p);
+            _pts[idx++] = p;
         }
         // Fill any rounding remainder with the exact endpoint.
         while (idx <= CurveSegments)
         {
             Vector3 p = tip; p.z = z;
-            _curve.SetPosition(idx++, p);
+            _pts[idx++] = p;
         }
+        _curve.SetPositions(_pts);
+        _curveOutline.SetPositions(_pts);
 
-        // Arrowhead matches the curve's arrival tangent.
+        // Arrowhead matches the curve's arrival tangent — a chunky open V with
+        // round caps, drawn with the same ink outline as the stroke.
         Vector3 headPerp = new Vector3(-arrive.y, arrive.x, 0f);
-        _head.SetPosition(0, tip - arrive * arrowHeadSize + headPerp * arrowHeadSize * 0.55f);
-        _head.SetPosition(1, tip);
-        _head.SetPosition(2, tip - arrive * arrowHeadSize - headPerp * arrowHeadSize * 0.55f);
+        _headPts[0] = tip - arrive * arrowHeadSize + headPerp * arrowHeadSize * 0.6f;
+        _headPts[1] = tip;
+        _headPts[2] = tip - arrive * arrowHeadSize - headPerp * arrowHeadSize * 0.6f;
+        _head.SetPositions(_headPts);
+        _headOutline.SetPositions(_headPts);
     }
 }

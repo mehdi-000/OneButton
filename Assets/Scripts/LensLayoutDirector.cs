@@ -468,6 +468,12 @@ public class LensLayoutDirector : MonoBehaviour
             // One sky colour for every band of the fused bubble. Bands painted
             // by their own dogs' altitudes differ just enough that the border
             // between them reads as a drawn line.
+            // Which member lands next (lowest dog) — its slot gets the chip.
+            int landingK = 0;
+            for (int k = 1; k < _group.Count; k++)
+                if (_active[_group[k]].DogStableCentre.y < _active[_group[landingK]].DogStableCentre.y)
+                    landingK = k;
+
             Color bandSky = Color.clear;
             bool bandSkyOk = false;
             if (bandNow && InfiniteSkyBackdrop.Instance != null)
@@ -594,8 +600,18 @@ public class LensLayoutDirector : MonoBehaviour
                         ortho = splitBandOrtho;
                     }
                     lens.SetSplitView(shared, band, ortho);
-                    if (bandSkyOk) lens.SetCloseCamBackground(bandSky);
-                    if (isHost) lens.SetDisplayTexture(shared);
+                    if (bandSkyOk)
+                        lens.SetCloseCamBackground(k == landingK
+                            ? Color.Lerp(bandSky, _active[_group[landingK]].AccentColor, 0.28f)
+                            : bandSky);
+                    if (isHost)
+                    {
+                        lens.SetDisplayTexture(shared);
+                        lens.SetLandingHighlight(
+                            landingK, _group.Count, verticalColumns,
+                            _active[_group[landingK]].AccentColor);
+                    }
+                    else lens.ClearLandingHighlight();
                     if (hostBubbleOk)
                         lens.SetFusedBadgeAnchor(
                             hostBubbleC, hostBubbleR, k,
@@ -608,6 +624,7 @@ public class LensLayoutDirector : MonoBehaviour
                 {
                     lens.ClearSplitView();
                     lens.ClearFusedBadgeAnchor();
+                    lens.ClearLandingHighlight();
                 }
             }
         }

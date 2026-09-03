@@ -302,6 +302,7 @@ public class MagnifiyingLens : MonoBehaviour
         DeepLatched = false;
         HostsLiveComposite = false;
         ClearFusedBadgeAnchor();
+        ClearLandingHighlight();
         ApplyBorderFade(0f);
         ApplyOpacity(1f);
         ClearSplitView();
@@ -351,6 +352,103 @@ public class MagnifiyingLens : MonoBehaviour
 
     // ── fused badge anchor: where this dog's combo counter should sit while
     //    its dog is shown inside a fused bubble's band ─────────────────────
+    VisualElement _landingChip;
+    Label _landingChipLabel;
+    Color _landingAccent;
+    bool _landingActive;
+    readonly List<VisualElement> _columnDividers = new();
+    int _dividerCount = -1;
+
+    /// <summary>
+    /// The artifact-style landing cue for the fused composite: the slot whose
+    /// dog lands next carries a filled accent CIRCLE with a dark ▼ (plus the
+    /// director tints that column's glass), and thin divider lines separate
+    /// the columns. No rectangular frame — the world-space panel clips
+    /// children rectangularly and a frame poked out of the round glass.
+    /// </summary>
+    public void SetLandingHighlight(int index, int count, bool columns, Color accent)
+    {
+        if (_minimapCloseView == null) return;
+
+        if (_landingChip == null || _landingChip.parent != _minimapCloseView)
+        {
+            _landingChip?.RemoveFromHierarchy();
+            _landingChip = new VisualElement { pickingMode = PickingMode.Ignore };
+            _landingChip.style.position = Position.Absolute;
+            _landingChipLabel = new Label("\u25BC") { pickingMode = PickingMode.Ignore };
+            _landingChipLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _landingChipLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _landingChipLabel.style.color = new Color(0.14f, 0.08f, 0.02f, 0.95f);
+            _landingChipLabel.style.flexGrow = 1f;
+            _landingChip.Add(_landingChipLabel);
+            _minimapCloseView.Add(_landingChip);
+            _dividerCount = -1;   // dividers died with the old tree too
+        }
+
+        // Thin dividers on every internal column boundary — the artifact's
+        // "Linie in der Mitte".
+        if (_dividerCount != (columns ? count : 0))
+        {
+            foreach (var d in _columnDividers) d.RemoveFromHierarchy();
+            _columnDividers.Clear();
+            if (columns)
+            {
+                for (int i = 1; i < count; i++)
+                {
+                    var d = new VisualElement { pickingMode = PickingMode.Ignore };
+                    d.style.position = Position.Absolute;
+                    d.style.left = Length.Percent(i * 100f / count);
+                    d.style.top = Length.Percent(0f);
+                    d.style.height = Length.Percent(100f);
+                    d.style.width = 2f;
+                    d.style.backgroundColor = new Color(1f, 1f, 1f, 0.07f);
+                    _minimapCloseView.Add(d);
+                    _columnDividers.Add(d);
+                }
+            }
+            _dividerCount = columns ? count : 0;
+            _landingChip.BringToFront();
+        }
+
+        float w = _minimapCloseView.resolvedStyle.width;
+        float chip = float.IsNaN(w) || w < 1f ? 60f : w * 0.16f;
+        float frac = 100f / Mathf.Max(1, count);
+        _landingChip.style.width = chip;
+        _landingChip.style.height = chip;
+        _landingChip.style.borderTopLeftRadius = chip * 0.5f;
+        _landingChip.style.borderTopRightRadius = chip * 0.5f;
+        _landingChip.style.borderBottomLeftRadius = chip * 0.5f;
+        _landingChip.style.borderBottomRightRadius = chip * 0.5f;
+        _landingChipLabel.style.fontSize = chip * 0.55f;
+
+        if (columns)
+        {
+            // Centred in the landing column, low but safely inside the circle.
+            float cxPct = (index + 0.5f) * frac;
+            _landingChip.style.left = Length.Percent(cxPct);
+            _landingChip.style.top = Length.Percent(72f);
+            _landingChip.style.translate = new Translate(Length.Percent(-50f), Length.Percent(-50f));
+        }
+        else
+        {
+            float cyPct = (count - 1 - index + 0.5f) * frac;
+            _landingChip.style.left = Length.Percent(78f);
+            _landingChip.style.top = Length.Percent(cyPct);
+            _landingChip.style.translate = new Translate(Length.Percent(-50f), Length.Percent(-50f));
+        }
+
+        _landingAccent = accent;
+        _landingActive = true;
+        _landingChip.style.display = DisplayStyle.Flex;
+    }
+
+    public void ClearLandingHighlight()
+    {
+        _landingActive = false;
+        if (_landingChip != null) _landingChip.style.display = DisplayStyle.None;
+        foreach (var d in _columnDividers) d.style.display = DisplayStyle.None;
+    }
+
     Vector2 _badgeCentre;
     float _badgeRadius;
     int _badgeBand = -1;
@@ -598,6 +696,14 @@ public class MagnifiyingLens : MonoBehaviour
         else
         {
             transform.position = restTarget;
+        }
+
+        if (_landingActive && _landingChip != null)
+        {
+            Color c = _landingAccent;
+            c.a = 0.8f + 0.2f * Mathf.Sin(Time.time * 6f);
+            _landingChip.style.backgroundColor = c;
+            foreach (var d in _columnDividers) d.style.display = DisplayStyle.Flex;
         }
 
         UpdateMinimapVisibility();
