@@ -51,6 +51,17 @@ public class InfiniteSkyBackdrop : MonoBehaviour
     Texture2D _texture;
     Sprite _sprite;
 
+    // Dissolves the painted sky art's straight top edge into the procedural
+    // backdrop instead of letting it end as a hard line across the screen.
+    Transform _fade;
+    SpriteRenderer _fadeRenderer;
+    Texture2D _fadeTexture;
+    Sprite _fadeSprite;
+    Renderer _paintedSky;
+    [Header("Painted-art blend")]
+    [Tooltip("Height of the band (world units) over which the painted sky art dissolves into the procedural backdrop at its top edge.")]
+    [SerializeField] float artFadeSpan = 130f;
+
     void Awake()
     {
         if (targetCamera == null) targetCamera = Camera.main;
@@ -61,6 +72,8 @@ public class InfiniteSkyBackdrop : MonoBehaviour
     {
         if (_sprite != null) Destroy(_sprite);
         if (_texture != null) Destroy(_texture);
+        if (_fadeSprite != null) Destroy(_fadeSprite);
+        if (_fadeTexture != null) Destroy(_fadeTexture);
     }
 
     void BuildQuad()
@@ -104,6 +117,13 @@ public class InfiniteSkyBackdrop : MonoBehaviour
     /// their own dogs' altitudes differ just enough to draw a line between
     /// them.
     /// </summary>
+    void EnsurePlaySurface()
+    {
+        if (_playSurface != null) return;
+        var pan = GameObject.Find("trampoline");
+        if (pan != null) _playSurface = pan.transform;
+    }
+
     public Color SkyColorAtWorldY(float worldY)
     {
         float altitude = _playSurface != null ? worldY - _playSurface.position.y : worldY;
@@ -116,8 +136,19 @@ public class InfiniteSkyBackdrop : MonoBehaviour
         if (_quad == null || targetCamera == null || !targetCamera.orthographic) return;
 
         float altitude = GameplayEventBus.HeightAbovePlaySurface;
-        PaintGradient(altitude);
+        EnsurePlaySurface();
+
+        // The quad is coloured by what the CAMERA shows, not by how high the
+        // leader is. The two diverge constantly now that the camera rides the
+        // landing dog down while someone else climbs on — and a deep-space sky
+        // painted behind the sunlit cloud-deck art drew a hard line across the
+        // screen right where the painted art ends.
+        float camAltitude = _playSurface != null
+            ? targetCamera.transform.position.y - _playSurface.position.y
+            : altitude;
+        PaintGradient(camAltitude);
         PaintCloseCams(altitude);
+        UpdateArtFade();
 
         // Sit just in front of the far plane and cover the whole frustum, with
         // margin so camera shake or a rect change never exposes an edge.
@@ -149,11 +180,7 @@ public class InfiniteSkyBackdrop : MonoBehaviour
         // Each camera gets the sky at ITS OWN dog's altitude. One global
         // colour painted a night-sky bubble onto a daytime screen whenever the
         // leader was far above the dog the lens was actually showing.
-        if (_playSurface == null)
-        {
-            var pan = GameObject.Find("trampoline");
-            if (pan != null) _playSurface = pan.transform;
-        }
+        EnsurePlaySurface();
 
         for (int i = 0; i < _closeCams.Count; i++)
         {
@@ -171,13 +198,83 @@ public class InfiniteSkyBackdrop : MonoBehaviour
         }
     }
 
-    void PaintGradient(float altitude)
+    /// <summary>
+    /// World-anchored: every row of the gradient is painted with the sky
+    /// colour of ITS OWN world altitude (camera altitude ± half the quad).
+    /// Zone transitions therefore sit at fixed world heights and scroll past
+    /// with the world instead of the whole sky flipping with the leader — and
+    /// the colour at any painted art edge always matches what surrounds it.
+    /// Uses the same colour function as the lens glass, so bubbles and sky
+    /// agree by construction.
+    /// </summary>
+    /// <summary>
+    /// The painted sky art ends in a straight horizontal edge; above it the
+    /// procedural backdrop (and the space art's dark underside) begin without
+    /// ceremony — a hard line straight across the screen. This band sits in
+    /// FRONT of the painted sky, coloured per row with the backdrop's own sky
+    /// colour and fading from transparent (art shows) to opaque exactly at
+    /// the art's top edge, so the painting dissolves into the sky.
+    /// </summary>
+    void UpdateArtFade()
     {
-        GetZoneColors(altitude, out Color top, out Color bottom);
+        if (_paintedSky == null)
+        {
+            // Several objects share the name "Sky", and the painted sheet is
+            // not a SpriteRenderer — take whichever renderer of that name
+            // reaches highest.
+            float bestTop = float.NegativeInfinity;
+            foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            {
+                if (r == null || r.gameObject.name != "Sky") continue;
+                if (r.bounds.max.y > bestTop) { bestTop = r.bounds.max.y; _paintedSky = r; }
+            }
+            if (_paintedSky == null) return;
+        }
+
+        if (_fade == null)
+        {
+            var go = new GameObject("PaintedSkyFade");
+            _fade = go.transform;
+            _fadeTexture = new Texture2D(1, GradientSteps, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+            };
+            _fadeSprite = Sprite.Create(_fadeTexture, new Rect(0, 0, 1, GradientSteps), new Vector2(0.5f, 0.5f), 1f);
+            _fadeRenderer = go.AddComponent<SpriteRenderer>();
+            _fadeRenderer.sprite = _fadeSprite;
+            _fadeRenderer.material = new Material(Shader.Find("Sprites/Default"));
+        }
+
+        float top = _paintedSky.bounds.max.y;
+        float bottom = top - artFadeSpan;
+
         for (int i = 0; i < GradientSteps; i++)
         {
             float t = i / (float)(GradientSteps - 1);
-            _texture.SetPixel(0, i, Color.Lerp(bottom, top, t));
+            Color c = SkyColorAtWorldY(Mathf.Lerp(bottom, top, t));
+            c.a = Mathf.SmoothStep(0f, 1f, t);
+            _fadeTexture.SetPixel(0, i, c);
+        }
+        _fadeTexture.Apply(false);
+
+        float halfW = targetCamera.orthographicSize * Mathf.Max(0.1f, targetCamera.aspect);
+        _fade.position = new Vector3(
+            targetCamera.transform.position.x,
+            (top + bottom) * 0.5f,
+            _paintedSky.transform.position.z - 1f);   // just in front of the painting
+        _fade.localScale = new Vector3(halfW * 2.4f, artFadeSpan / GradientSteps, 1f);
+    }
+
+    void PaintGradient(float camAltitude)
+    {
+        float span = targetCamera.orthographicSize * 2.4f;   // the quad's world height
+        for (int i = 0; i < GradientSteps; i++)
+        {
+            float t = i / (float)(GradientSteps - 1);
+            float a = camAltitude + (t - 0.5f) * span;
+            GetZoneColors(a, out Color top, out Color bottom);
+            _texture.SetPixel(0, i, Color.Lerp(bottom, top, 0.5f));
         }
         _texture.Apply(false);
     }
