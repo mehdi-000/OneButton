@@ -1,0 +1,12 @@
+Bilder (PNG) einfach in diesen Ordner legen -> sie werden automatisch
+im unendlichen Weltraum gespawnt (InfiniteParallaxLayer laedt beim
+Start alle Sprites aus Resources/SpaceSpawns).
+
+Verhalten steuerst du ueber den DATEINAMEN:
+  "selten" oder "rare"  im Namen -> taucht nur selten auf
+  "gross"  oder "big"   im Namen -> deutlich groesser
+  "klein"  oder "small" im Namen -> deutlich kleiner
+Beispiel: nebel-gross.png, komet-selten.png
+(Das UFO ist automatisch selten, auch ohne Umbenennen.)
+
+Kein weiteres Setup: reinlegen, Unity importieren lassen, Play.

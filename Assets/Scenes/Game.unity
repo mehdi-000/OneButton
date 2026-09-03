@@ -868,6 +868,7 @@ MonoBehaviour:
   sprites: []
   harvestNameContains:
   - planet
+  - stars-in-space
   pointCount: 10
   parallaxFactor: 0.15
   minSize: 0.03

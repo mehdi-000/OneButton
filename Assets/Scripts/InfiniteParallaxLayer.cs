@@ -52,12 +52,49 @@ public class InfiniteParallaxLayer : MonoBehaviour
     /// out of the scene means the infinite part is drawn with the same painted
     /// planets and stars as the authored climb — no stylistic seam.
     /// </summary>
+    struct PoolEntry
+    {
+        public Sprite Sprite;
+        public float Weight;    // relative Haeufigkeit
+        public float SizeMul;   // Multiplikator auf minSize..maxSize
+    }
+
+    /// <summary>
+    /// Per-Asset-Verhalten ueber den DATEINAMEN — kein Inspector-Gefummel:
+    ///   "selten"/"rare"  im Namen -> taucht nur selten auf (Gewicht 0.12)
+    ///   "gross"/"big"    im Namen -> ~1.6x groesser
+    ///   "klein"/"small"  im Namen -> ~0.6x kleiner
+    /// Beispiel: "ufo-selten-gross.png". Das UFO bekommt seine Seltenheit
+    /// auch ohne Umbenennen, weil "ufo" fest verdrahtet selten ist.
+    /// </summary>
+    static PoolEntry MakeEntry(Sprite sp)
+    {
+        string n = sp.name.ToLowerInvariant();
+        var e = new PoolEntry { Sprite = sp, Weight = 1f, SizeMul = 1f };
+        if (n.Contains("selten") || n.Contains("rare") || n.Contains("ufo")) e.Weight = 0.12f;
+        if (n.Contains("gross") || n.Contains("big")) e.SizeMul = 1.6f;
+        if (n.Contains("klein") || n.Contains("small")) e.SizeMul = 0.6f;
+        return e;
+    }
+
     Sprite[] ResolveSprites()
     {
-        if (sprites != null && sprites.Length > 0) return sprites;
-
-        var found = new System.Collections.Generic.List<Sprite>();
+        var merged = new System.Collections.Generic.List<Sprite>();
         var seen = new System.Collections.Generic.HashSet<string>();
+        void Add(Sprite sp) { if (sp != null && seen.Add(sp.name)) merged.Add(sp); }
+
+        if (sprites != null)
+            foreach (var sp in sprites) Add(sp);
+
+        // Drop-in folder: ANY sprite placed in Resources/SpaceSpawns joins the
+        // endless region automatically — draw something, drop the PNG into the
+        // folder, done. No wiring, no inspector work.
+        foreach (var sp in Resources.LoadAll<Sprite>("SpaceSpawns")) Add(sp);
+
+        // An explicitly assigned list replaces the scene harvest; otherwise the
+        // hand-painted space art (planets, stars, UFO) is collected as before.
+        if (sprites != null && sprites.Length > 0) return merged.ToArray();
+
         var all = FindObjectsByType<SpriteRenderer>(FindObjectsInactive.Include, FindObjectsSortMode.None);
         foreach (var r in all)
         {
@@ -66,19 +103,22 @@ public class InfiniteParallaxLayer : MonoBehaviour
             for (int i = 0; i < harvestNameContains.Length; i++)
             {
                 if (n.IndexOf(harvestNameContains[i], System.StringComparison.OrdinalIgnoreCase) < 0) continue;
-                if (seen.Add(n)) found.Add(r.sprite);
+                Add(r.sprite);
                 break;
             }
         }
-        return found.ToArray();
+        return merged.ToArray();
     }
 
     void Build()
     {
         if (targetCamera == null) return;
 
-        var pool = ResolveSprites();
-        if (pool.Length == 0) return;   // nothing to recycle — stay silent
+        var raw = ResolveSprites();
+        if (raw.Length == 0) return;   // nothing to recycle — stay silent
+        var pool = new PoolEntry[raw.Length];
+        float totalWeight = 0f;
+        for (int i = 0; i < raw.Length; i++) { pool[i] = MakeEntry(raw[i]); totalWeight += pool[i].Weight; }
 
         var rootGo = new GameObject("InfiniteParallaxLayer");
         rootGo.transform.SetParent(transform, false);
@@ -94,13 +134,21 @@ public class InfiniteParallaxLayer : MonoBehaviour
             var go = new GameObject("bg" + i);
             go.transform.SetParent(_root, false);
             var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = pool[Random.Range(0, pool.Length)];
+            // Gewichtete Auswahl: seltene Assets (UFO & Co.) bleiben besonders.
+            var entry = pool[0];
+            float pick = Random.value * totalWeight;
+            for (int p = 0; p < pool.Length; p++)
+            {
+                pick -= pool[p].Weight;
+                if (pick <= 0f) { entry = pool[p]; break; }
+            }
+            sr.sprite = entry.Sprite;
             sr.color = tint;
             sr.sortingOrder = short.MinValue + 1;   // just above the sky quad
             _points[i] = go.transform;
             _renderers[i] = sr;
             _cell[i] = new Vector2(Random.value, Random.value);
-            _sizeJitter[i] = Random.Range(minSize, maxSize);
+            _sizeJitter[i] = Random.Range(minSize, maxSize) * entry.SizeMul;
         }
     }
 
