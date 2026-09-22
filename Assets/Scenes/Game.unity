@@ -869,10 +869,10 @@ MonoBehaviour:
   harvestNameContains:
   - planet
   - stars-in-space
-  pointCount: 10
+  pointCount: 34
   parallaxFactor: 0.15
   minSize: 0.03
-  maxSize: 0.11
+  maxSize: 0.12
   fadeInStart: 900
   fadeInEnd: 1400
   coverage: 1.35
@@ -1610,11 +1610,12 @@ MonoBehaviour:
   baseOrthoSize: 6
   panBottomPadding: 6
   landingDogHeadroom: 7
-  packAltitudeInfluence: 0.45
+  packAltitudeInfluence: 0.34
+  panBottomPaddingFraction: 0.04
   packPeakDecay: 0.28
-  maxOrthoSize: 420
+  maxOrthoSize: 300
   travelDogHeadroomFraction: 0.5
-  landingVisibleFraction: 0.45
+  landingVisibleFraction: 0.35
   expandSpeed: 1.5
   contractSpeed: 0.55
   positionSmoothSpeed: 4.5
@@ -2112,9 +2113,8 @@ MonoBehaviour:
   leadIn: 1.1
   arriveTilt: 0.22
   hookDepth: 2.6
-  arrowHeadSize: 0.78
-  arrowHeadWidth: 0.92
-  handWobble: 0.32
+  arrowHeadSize: 0.62
+  arrowHeadWidth: 0.62
   sortingOrder: 400
 --- !u!1 &1237578364
 GameObject:

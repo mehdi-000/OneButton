@@ -38,7 +38,7 @@ public class CameraHeightZoom : MonoBehaviour
     [SerializeField] float panBottomPadding = 6f;
     [Tooltip("Pan padding as a fraction of frame HEIGHT — whichever of the two paddings is larger wins. The fixed padding alone shrank to a sliver as the zoom opened (6 units of an 800-unit frame is nothing), which is how the pan ended up glued invisibly to the bottom edge late in a run.")]
     [Range(0f, 0.2f)]
-    [SerializeField] float panBottomPaddingFraction = 0.09f;
+    [SerializeField] float panBottomPaddingFraction = 0.04f;
     [Tooltip("Seconds the framing looks ahead along the landing dog's vertical velocity. Framing on the dog's CURRENT position meant every response started late — the frame began opening when the dog was already near the top, and began riding down when the pan was already needed. Leading the position by a fraction of a second moves the same camera earlier instead of faster.")]
     [SerializeField] float landingLookAheadSeconds = 0.4f;
     [Tooltip("World units of headroom above the dog that is about to land.")]
@@ -55,7 +55,7 @@ public class CameraHeightZoom : MonoBehaviour
     [SerializeField] float travelDogHeadroomFraction = 0.5f;
     [Tooltip("While travelling, the dog about to land is kept at least this fraction of the frame height above the bottom edge — the camera rides down with it rather than losing it out of the bottom.")]
     [Range(0.05f, 0.6f)]
-    [SerializeField] float landingVisibleFraction = 0.45f;
+    [SerializeField] float landingVisibleFraction = 0.35f;
 
     [Header("Smoothing")]
     [Tooltip("How fast the frame opens up. It must not lose an incoming dog.")]

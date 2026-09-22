@@ -308,14 +308,15 @@ public class LensLayoutDirector : MonoBehaviour
                     stamp = Mathf.Min(stamp, _active[_group[k]].LayoutKey);
             }
 
-            // Columns: order by lane x, so the left dog owns the left column,
-            // forever. Bands: order by height so the stack matches the world.
+            // Columns: order by spawn order (LayoutKey), which never changes
+            // for the rest of the run — the primary dog owns the left column,
+            // each partner the next one over. Ordering by a lane x looked
+            // right until dogs joined from a marker or spawned mid-flight,
+            // whose anchored x could land on either side of an existing
+            // column and flip the pair. Bands: order by height so the stack
+            // matches the world.
             if (verticalColumns)
-                _group.Sort((x, y) =>
-                {
-                    int byLane = _active[x].LaneAnchorX.CompareTo(_active[y].LaneAnchorX);
-                    return byLane != 0 ? byLane : _active[x].LayoutKey.CompareTo(_active[y].LayoutKey);
-                });
+                _group.Sort((x, y) => _active[x].LayoutKey.CompareTo(_active[y].LayoutKey));
             else
                 _group.Sort((x, y) => _active[x].DogStableCentre.y.CompareTo(_active[y].DogStableCentre.y));
 
@@ -496,8 +497,9 @@ public class LensLayoutDirector : MonoBehaviour
                 {
                     if (j == k) continue;
                     var o = _active[_group[j]];
-                    if (o.LaneAnchorX < l.LaneAnchorX ||
-                        (o.LaneAnchorX == l.LaneAnchorX && o.LayoutKey < l.LayoutKey)) rank++;
+                    // Same key as the column order, so a badge sits on the
+                    // side of the column it belongs to.
+                    if (o.LayoutKey < l.LayoutKey) rank++;
                 }
                 float side = rank < (_group.Count + 1) / 2 ? -1f : 1f;
                 _badgeSides.Add(side);

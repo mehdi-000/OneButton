@@ -47,12 +47,10 @@ public class TutorialSpinHint : MonoBehaviour
     [SerializeField] float arriveTilt = 0.22f;
     [Tooltip("How far the final swoosh may dive below the dog before hooking back up. Caps how deep the hook reaches when the dog is low in the pan.")]
     [SerializeField] float hookDepth = 2.6f;
-    [Tooltip("Length of the filled arrowhead, in world units. The stroke stops short of it so the head reads as its own inked shape.")]
-    [SerializeField] float arrowHeadSize = 0.78f;
-    [Tooltip("Width of the arrowhead base relative to its length. ~0.9 is a chunky marker triangle.")]
-    [SerializeField] float arrowHeadWidth = 0.92f;
-    [Tooltip("Hand wobble: how far (in stroke widths) the pen drifts off the ideal curve. 0 = a plotter line, ~0.3 = a confident hand.")]
-    [SerializeField, Range(0f, 1f)] float handWobble = 0.32f;
+    [Tooltip("Length of each arm of the open arrowhead, in world units.")]
+    [SerializeField] float arrowHeadSize = 0.62f;
+    [Tooltip("How wide the head opens: sideways reach of each arm relative to its length. 0.6 is a chunky marker V.")]
+    [SerializeField] float arrowHeadWidth = 0.62f;
     [SerializeField] int sortingOrder = 400;
 
     PlayerController _player;
@@ -60,12 +58,13 @@ public class TutorialSpinHint : MonoBehaviour
     Camera _cam;
     Vector3 _smoothedDog;
     bool _dogInitialized;
+    float _dogFloorY = float.PositiveInfinity;   // lowest dog centre seen: the pan surface
     LineRenderer _curve;
     LineRenderer _head;
     LineRenderer _curveOutline;
     LineRenderer _headOutline;
     Vector3[] _pts;
-    readonly Vector3[] _headPts = new Vector3[2];
+    readonly Vector3[] _headPts = new Vector3[3];
 
     void Awake()
     {
@@ -85,25 +84,12 @@ public class TutorialSpinHint : MonoBehaviour
         _pts = new Vector3[CurveSegments + 1];
         _curveOutline = CreateLine("hint-curve-outline", CurveSegments + 1, outlineColor, lineWidth * outlineExtra, sortingOrder - 1);
         _curve = CreateLine("hint-curve", CurveSegments + 1, color, lineWidth, sortingOrder);
-        // The head is a FILLED triangle: a two-point line whose width runs
-        // from the full base down to zero at the tip. Cheaper than a mesh and
-        // it reads as a marker-drawn arrowhead instead of a wire V.
-        _headOutline = CreateLine("hint-head-outline", 2, outlineColor, 1f, sortingOrder - 1);
-        _head = CreateLine("hint-head", 2, color, 1f, sortingOrder);
-        SetHeadTaper(_headOutline, outlineExtra);
-        SetHeadTaper(_head, 1f);
-    }
-
-    void SetHeadTaper(LineRenderer lr, float inkScale)
-    {
-        // Base width = triangle base; the outline adds the same ink margin the
-        // stroke has, extended past the tip so the point stays sharp.
-        float baseW = arrowHeadSize * arrowHeadWidth + (inkScale - 1f) * lineWidth * 1.4f;
-        lr.widthMultiplier = 1f;
-        lr.widthCurve = new AnimationCurve(new Keyframe(0f, baseW), new Keyframe(1f, 0f));
-        lr.numCapVertices = 0;
-        lr.numCornerVertices = 0;
-        lr.textureMode = LineTextureMode.Stretch;
+        // Open V with round caps and corners, drawn a touch heavier than the
+        // stroke so the point reads as the business end of a marker line.
+        _headOutline = CreateLine("hint-head-outline", 3, outlineColor, lineWidth * outlineExtra * 1.3f, sortingOrder - 1);
+        _head = CreateLine("hint-head", 3, color, lineWidth * 1.3f, sortingOrder);
+        _headOutline.widthCurve = AnimationCurve.Constant(0f, 1f, 1f);
+        _head.widthCurve = AnimationCurve.Constant(0f, 1f, 1f);
     }
 
     LineRenderer CreateLine(string childName, int positions, Color c, float width, int order)
@@ -120,8 +106,7 @@ public class TutorialSpinHint : MonoBehaviour
         // polygon look on the curls.
         lr.widthMultiplier = width;
         lr.widthCurve = new AnimationCurve(
-            new Keyframe(0f, 0.42f), new Keyframe(0.35f, 0.85f), new Keyframe(0.72f, 1.15f),
-            new Keyframe(0.93f, 1.0f), new Keyframe(1f, 0.9f));
+            new Keyframe(0f, 0.5f), new Keyframe(0.4f, 0.9f), new Keyframe(1f, 1.15f));
         lr.numCapVertices = 8;
         lr.numCornerVertices = 8;
         lr.sortingOrder = order;
@@ -249,6 +234,12 @@ public class TutorialSpinHint : MonoBehaviour
                                       / Mathf.Max(0.001f, _cam.orthographicSize * 0.6f));
         float standoff = Mathf.Lerp(standoffDistance, standoffDistance * 0.62f, lowness);
         Vector3 tip = _smoothedDog - arrive * standoff;
+        // The pan is a floor: at the bottom of the attract bounce the dog sits
+        // on it, and an arrow that keeps its full gap there points into the
+        // pan instead of at the dog. Learn the floor from the lowest centre
+        // seen and hold the tip just above it.
+        _dogFloorY = Mathf.Min(_dogFloorY, rawDog.y);
+        tip.y = Mathf.Max(tip.y, _dogFloorY - 0.35f);
         tip.z = z;
 
         // Segment budget proportional to arc length, so points are spent evenly
@@ -340,64 +331,17 @@ public class TutorialSpinHint : MonoBehaviour
             _pts[idx++] = p;
         }
 
-        // The stroke stops inside the head's base instead of running through
-        // to the tip — otherwise the stroke's own outline pokes out of the
-        // triangle's sides and the head looks glued on.
-        Vector3 headBase = tip - arrive * arrowHeadSize;
-        Vector3 strokeEnd = headBase + arrive * (arrowHeadSize * 0.25f);
-        strokeEnd.z = z;
-        float pullRadius = arrowHeadSize * 0.8f;
-        for (int i = CurveSegments; i >= 0; i--)
-        {
-            // Walk back from the tip: every point of the final approach that
-            // sits inside the head is pulled onto the stroke end, so the last
-            // stretch stays straight and clean. Stop at the first point
-            // outside — the hook below and the whole path above must stay.
-            if ((_pts[i] - tip).sqrMagnitude > pullRadius * pullRadius) break;
-            _pts[i] = strokeEnd;
-        }
-
-        ApplyHandWobble(z);
-
         _curve.SetPositions(_pts);
         _curveOutline.SetPositions(_pts);
 
-        // Filled arrowhead along the arrival tangent; the outline starts a
-        // touch earlier and ends a touch later so the ink margin wraps the
-        // whole triangle, point included.
-        _headPts[0] = headBase; _headPts[0].z = z;
-        _headPts[1] = tip;      _headPts[1].z = z;
+        // Arrowhead along the arrival tangent: an open V whose vertex is the
+        // stroke's own end point, so head and line are one continuous mark.
+        Vector3 headPerp = new Vector3(-arrive.y, arrive.x, 0f);
+        _headPts[0] = tip - arrive * arrowHeadSize + headPerp * arrowHeadSize * arrowHeadWidth;
+        _headPts[1] = tip;
+        _headPts[2] = tip - arrive * arrowHeadSize - headPerp * arrowHeadSize * arrowHeadWidth;
+        for (int i = 0; i < 3; i++) _headPts[i].z = z;
         _head.SetPositions(_headPts);
-        float ink = lineWidth * (outlineExtra - 1f) * 0.9f;
-        _headPts[0] = headBase - arrive * ink; _headPts[0].z = z;
-        _headPts[1] = tip + arrive * ink * 1.6f; _headPts[1].z = z;
         _headOutline.SetPositions(_headPts);
-    }
-
-    /// <summary>
-    /// Nudges every stroke point sideways by a slow, fixed-phase wave so the
-    /// line drifts the way a hand does. The phase is tied to the point index,
-    /// not to time, so the fixed part of the arrow never shimmers; the
-    /// amplitude fades to zero at both ends so the tail stays under the text
-    /// and the last stretch arrives straight into the head.
-    /// </summary>
-    void ApplyHandWobble(float z)
-    {
-        if (handWobble <= 0f) return;
-        float amp = handWobble * lineWidth;
-        for (int i = 1; i < CurveSegments; i++)
-        {
-            Vector3 d = _pts[i + 1] - _pts[i - 1];
-            if (d.sqrMagnitude < 1e-6f) continue;
-            d.Normalize();
-            Vector3 n = new Vector3(-d.y, d.x, 0f);
-            float u = (float)i / CurveSegments;
-            float fade = Mathf.Sin(u * Mathf.PI);                       // 0 at both ends
-            fade = Mathf.Min(1f, fade * 1.6f);                          // flat 1 through the middle
-            float w = Mathf.Sin(i * 0.23f) * 0.6f + Mathf.Sin(i * 0.071f + 1.3f) * 0.4f;
-            Vector3 p = _pts[i] + n * (w * amp * fade);
-            p.z = z;
-            _pts[i] = p;
-        }
     }
 }
