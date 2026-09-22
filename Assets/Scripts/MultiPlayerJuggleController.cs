@@ -374,6 +374,7 @@ public class MultiPlayerJuggleController : MonoBehaviour
         // Spawn order is the lane order, and it never changes for the rest of
         // the run — that is the whole point of lanes.
         lens.SetLayoutKey(partnerIndex + 1);
+        lens.SetLaneX(PartnerHorizontalOffset(partnerIndex));
     }
 
     void MirrorFlipHoldStarted()

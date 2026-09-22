@@ -308,15 +308,19 @@ public class LensLayoutDirector : MonoBehaviour
                     stamp = Mathf.Min(stamp, _active[_group[k]].LayoutKey);
             }
 
-            // Columns: order by spawn order (LayoutKey), which never changes
-            // for the rest of the run — the primary dog owns the left column,
-            // each partner the next one over. Ordering by a lane x looked
-            // right until dogs joined from a marker or spawned mid-flight,
-            // whose anchored x could land on either side of an existing
-            // column and flip the pair. Bands: order by height so the stack
-            // matches the world.
+            // Columns: order by LANE — the launch offset the juggle controller
+            // assigned each dog, which is the world's left-to-right order and
+            // never changes for the rest of the run. So the dog on the left in
+            // the world owns the left column, always. (Ordering by an x sampled
+            // from the live body looked right until a dog joined from a marker
+            // or spawned mid-flight and landed on the other side of a column.)
+            // Bands: order by height so the stack matches the world.
             if (verticalColumns)
-                _group.Sort((x, y) => _active[x].LayoutKey.CompareTo(_active[y].LayoutKey));
+                _group.Sort((x, y) =>
+                {
+                    int byLane = _active[x].LaneX.CompareTo(_active[y].LaneX);
+                    return byLane != 0 ? byLane : _active[x].LayoutKey.CompareTo(_active[y].LayoutKey);
+                });
             else
                 _group.Sort((x, y) => _active[x].DogStableCentre.y.CompareTo(_active[y].DogStableCentre.y));
 
@@ -499,7 +503,7 @@ public class LensLayoutDirector : MonoBehaviour
                     var o = _active[_group[j]];
                     // Same key as the column order, so a badge sits on the
                     // side of the column it belongs to.
-                    if (o.LayoutKey < l.LayoutKey) rank++;
+                    if (o.LaneX < l.LaneX || (o.LaneX == l.LaneX && o.LayoutKey < l.LayoutKey)) rank++;
                 }
                 float side = rank < (_group.Count + 1) / 2 ? -1f : 1f;
                 _badgeSides.Add(side);

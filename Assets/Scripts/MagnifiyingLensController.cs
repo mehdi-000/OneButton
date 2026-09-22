@@ -71,6 +71,14 @@ public class MagnifiyingLens : MonoBehaviour
     /// swap order and drag their bubbles straight through each other.
     /// </summary>
     public int LayoutKey => _layoutKey;
+    /// <summary>
+    /// The dog's LANE, as the juggle controller assigned it at spawn: the
+    /// horizontal offset it launches at. Left lane = negative. This is the
+    /// world's left-to-right order of the dogs and never changes for the
+    /// rest of the run, so it is what the fused lens orders its columns by.
+    /// </summary>
+    public float LaneX { get; private set; }
+    public void SetLaneX(float x) => LaneX = x;
 
     /// <summary>Only InitializePartner sets destroyWhenTrackedPlayerFalls.</summary>
     public bool IsPartnerLens => trackedPlayer != null && destroyWhenTrackedPlayerFalls;

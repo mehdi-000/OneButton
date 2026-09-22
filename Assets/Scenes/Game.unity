@@ -870,7 +870,7 @@ MonoBehaviour:
   - planet
   - stars-in-space
   pointCount: 34
-  parallaxFactor: 0.15
+  parallaxFactor: 1
   minSize: 0.03
   maxSize: 0.12
   fadeInStart: 900
@@ -2098,13 +2098,23 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TutorialSpinHint
   color: {r: 1, g: 0.97, b: 0.9, a: 0.96}
-  lineWidth: 0.24
-  textAnchorViewport: {x: 0.3, y: 0.79}
+  lineWidth: 0.15
+  textAnchorViewport: {x: 0.26, y: 0.81}
+  dogAnchorViewport: {x: 0.52, y: 0.6}
   followSpeed: 35
-  standoffDistance: 0.6
-  arriveDirection: {x: -1, y: 0.15}
-  hookDepth: 1.5
-  arrowHeadSize: 0.9
+  standoffDistance: 0.8
+  curveBulge: 2.4
+  loopCenter1: 0.145
+  loopCenter2: 0.4
+  loopRadius: 0.42
+  loopOpen: 1.22
+  loopAdvance: 0.028
+  bowLeft: 0.6
+  leadIn: 1.5
+  leadInTilt: 0.8
+  arriveTilt: 0.22
+  hookDepth: 2.6
+  arrowHeadSize: 0.62
   arrowHeadWidth: 0.62
   sortingOrder: 400
 --- !u!1 &1237578364
