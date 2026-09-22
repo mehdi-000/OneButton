@@ -2946,9 +2946,15 @@ public class CrazyPanDogUIController : MonoBehaviour
         rs.backgroundColor = new Color(24f / 255f, 20f / 255f, 34f / 255f, 0.5f);
         rs.borderTopLeftRadius = rs.borderTopRightRadius =
             rs.borderBottomLeftRadius = rs.borderBottomRightRadius = 8f;
-        rs.paddingLeft = rs.paddingRight = 8f;
-        rs.paddingTop = rs.paddingBottom = 1f;
-        rs.marginTop = 3f;
+        rs.paddingLeft = rs.paddingRight = 9f;
+        // The line box leaves more air above the glyphs than below, so with a
+        // symmetric 1px the digits sat on the pill's bottom edge and looked
+        // clipped once the panel scaled up on a phone. Asymmetric padding
+        // centres them optically and keeps the shadow inside the pill.
+        rs.paddingTop = 2f;
+        rs.paddingBottom = 4f;
+        rs.overflow = Overflow.Visible;
+        rs.marginTop = 4f;
         rs.alignSelf = Align.FlexEnd;
         _comboPanelRows.Add(row);
         return row;

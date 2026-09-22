@@ -2101,7 +2101,7 @@ MonoBehaviour:
   textAnchorViewport: {x: 0.26, y: 0.82}
   dogAnchorViewport: {x: 0.52, y: 0.6}
   followSpeed: 35
-  standoffDistance: 1.6
+  standoffDistance: 2.7
   curveBulge: 2.4
   loopCenter1: 0.145
   loopCenter2: 0.4
@@ -2112,7 +2112,9 @@ MonoBehaviour:
   leadIn: 1.1
   arriveTilt: 0.22
   hookDepth: 2.6
-  arrowHeadSize: 0.5
+  arrowHeadSize: 0.78
+  arrowHeadWidth: 0.92
+  handWobble: 0.32
   sortingOrder: 400
 --- !u!1 &1237578364
 GameObject:
