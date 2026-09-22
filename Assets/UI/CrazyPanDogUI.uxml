@@ -8,7 +8,7 @@
             <ui:VisualElement picking-mode="Ignore" class="title-image"/>
         </ui:VisualElement>
         <ui:Label name="play-prompt" text="hold space or hold screen to rotate" class="play-prompt"/>
-        <ui:Label name="tutorial-hint" picking-mode="Ignore" text="LAND ON YOUR BUTT!&#10;MORE SPINS = HIGHER BOUNCE" class="tutorial-hint"/>
+        <ui:Label name="tutorial-hint" picking-mode="Ignore" text="LAND ON YOUR BUTT!&#10;&lt;size=70%&gt;MORE SPINS = HIGHER BOUNCE&lt;/size&gt;" class="tutorial-hint"/>
         <ui:VisualElement picking-mode="Ignore" class="start-bottom-bar">
             <ui:Button name="btn-options" class="corner-btn">
                 <ui:Label text="OPTIONS" class="corner-btn-label"/>

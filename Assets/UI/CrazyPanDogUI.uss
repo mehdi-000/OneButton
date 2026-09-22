@@ -136,18 +136,25 @@
     white-space: nowrap;
 }
 
-/* tutorial hint (title screen, bottom right above the corner buttons) */
+/* tutorial hint (title screen, top left, the arrow's tail hangs off it).
+   Set in the logo's voice — cream over a purple ink outline, a touch of
+   tilt — because the small gold caption vanished against the tiles. */
 .tutorial-hint {
     position: absolute;
     left: 5%;
-    top: 9%;
-    font-size: var(--font-xs);
+    top: 8.5%;
+    width: 72%;
+    font-size: 26px;
     -unity-font-style: bold;
-    color: var(--color-gold-light);
+    color: rgb(255, 246, 225);
+    -unity-text-outline-width: 1.6px;
+    -unity-text-outline-color: rgb(112, 52, 150);
     -unity-text-align: middle-left;
     letter-spacing: 1px;
-    text-shadow: var(--shadow-text);
+    text-shadow: 2px 3px 0 rgba(60, 25, 90, 0.55);
     white-space: normal;
+    rotate: -4deg;
+    transform-origin: left top;
 }
 
 /* crash-pose stamp: bridges the intentional freeze before the game-over card */
