@@ -123,6 +123,40 @@ public class MagnifiyingLens : MonoBehaviour
         }
     }
 
+    /// <summary>Vertical speed of the simulated body; negative = falling.</summary>
+    public float DogVelocityY
+    {
+        get
+        {
+            Transform body = ResolveBodyTransform();
+            if (body == null) return 0f;
+            var rb2d = body.GetComponent<Rigidbody2D>();
+            return rb2d != null ? rb2d.linearVelocity.y : 0f;
+        }
+    }
+
+    /// <summary>
+    /// Seconds until the dog reaches the play surface if it keeps falling under
+    /// gravity from its current height and vertical speed. +inf while rising.
+    /// </summary>
+    public float SecondsToLanding
+    {
+        get
+        {
+            Transform body = ResolveBodyTransform();
+            if (body == null) return float.PositiveInfinity;
+            var rb2d = body.GetComponent<Rigidbody2D>();
+            if (rb2d == null) return float.PositiveInfinity;
+            float v = rb2d.linearVelocity.y;
+            if (v >= 0f) return float.PositiveInfinity;
+            float h = Mathf.Max(0f, GetTrackingHeight());
+            float g = Mathf.Abs(Physics2D.gravity.y * rb2d.gravityScale);
+            if (g < 0.01f) return h / -v;
+            // h = |v| t + g t^2 / 2  ->  t = (-|v| + sqrt(v^2 + 2 g h)) / g, with |v| = -v
+            return (v + Mathf.Sqrt(v * v + 2f * g * h)) / g;
+        }
+    }
+
     Renderer _uiRenderer;
 
     /// <summary>

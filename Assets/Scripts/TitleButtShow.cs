@@ -26,7 +26,7 @@ public class TitleButtShow : MonoBehaviour
     [SerializeField] float starOrbitX = 2.3f;
     [SerializeField] float starOrbitY = 1.3f;
     [SerializeField] float starSize = 0.6f;
-    [SerializeField] Color[] starColors = { new Color(0.55f, 0.40f, 0.80f), new Color(1f, 0.97f, 0.9f), new Color(0.85f, 0.78f, 0.95f) };   // violet, cream, lilac
+    [SerializeField] Color[] starColors = { new Color(0.55f, 0.40f, 0.80f), new Color(1f, 0.97f, 0.9f), new Color(1f, 0.70f, 0.28f), new Color(0.85f, 0.78f, 0.95f), new Color(1f, 0.97f, 0.9f) };   // violet, cream, orange, lilac, cream
     [SerializeField] float starTurnsPerSecond = 0.8f;
     [Tooltip("Body rotation speed above which the dog counts as spinning.")]
     [SerializeField] float spinDetectDegPerSec = 200f;
@@ -38,15 +38,18 @@ public class TitleButtShow : MonoBehaviour
     [Tooltip("How much of the body (from the bottom) counts as the butt end.")]
     [SerializeField, Range(0.1f, 0.9f)] float buttPortion = 0.42f;
     [Tooltip("Fraction of the fall after which outline and glow start to swell.")]
-    [SerializeField, Range(0f, 0.95f)] float highlightStartsAt = 0.7f;
+    [SerializeField, Range(0f, 0.95f)] float highlightStartsAt = 0.5f;   // mock: 70 % of the fall TIME = ~50 % of the height
     [SerializeField] float highlightDecaySeconds = 0.55f;
     [SerializeField] float outlineThickness = 0.11f;   // world units; drawn as 8 offset silhouettes
     [SerializeField] int outlineCopies = 8;
     [SerializeField] float outlineDepth = 0.05f;      // world z behind the body
     [SerializeField] Color outlineColor = Color.white;
-    [SerializeField] Color glowColor = new Color(1f, 0.78f, 0.35f, 0.85f);
+    [Tooltip("Soft halo around the white-hot butt (the mock's warm shadow blur).")]
+    [SerializeField] Color glowColor = new Color(1f, 0.88f, 0.65f, 0.5f);
+    [Tooltip("How white-hot the butt end itself gets (additive silhouette, like the mock).")]
+    [SerializeField, Range(0f, 1f)] float hotStrength = 0.9f;
     [Tooltip("Glow radius at full strength, world units.")]
-    [SerializeField] float glowRadius = 0.75f;
+    [SerializeField] float glowRadius = 0.9f;
     [Tooltip("How far up from the body's bottom edge the glow sits, as a fraction of body height.")]
     [SerializeField, Range(0f, 0.5f)] float glowHeightFraction = 0.14f;
     [SerializeField] float flashSeconds = 0.1f;
@@ -55,8 +58,16 @@ public class TitleButtShow : MonoBehaviour
     [SerializeField] float ringSeconds = 0.75f;
     [SerializeField] float higherDelay = 0.3f;
     [SerializeField] float higherSeconds = 0.9f;
-    [SerializeField] float higherRise = 2.6f;
+    [SerializeField] float higherRise = 2.0f;
+    [SerializeField] float higherFontSize = 19f;
+    [Tooltip("How long after the landing the control hint stays fully visible before fading.")]
+    [SerializeField] float promptHoldSeconds = 0.9f;
+    [Tooltip("Fraction of the fall (0 = apex, 1 = touch) at which the control hint starts fading in.")]
+    [SerializeField, Range(0f, 1f)] float promptLeadProgress = 0.7f;
     [SerializeField] int burstLines = 9;
+    [Tooltip("Pulsing target on the pan under the falling butt (needs one landing to know the spot).")]
+    [SerializeField] bool landingTarget = false;
+    [SerializeField] float targetRx = 0.9f, targetRy = 0.3f;
     [SerializeField] Color inkFill = new Color(1f, 0.97f, 0.9f, 1f);
     [SerializeField] Color inkOutline = new Color(0.40f, 0.30f, 0.62f, 1f);
     [SerializeField] Color accent = new Color(1f, 0.70f, 0.28f, 1f);
@@ -66,6 +77,11 @@ public class TitleButtShow : MonoBehaviour
     SpriteRenderer _body;
     Transform _fxRoot;           // non-rotating parent for world-space bits
     Material _unlit, _lineMat, _silhouette, _glowMat;
+    LineRenderer _target; SpriteRenderer _targetGlow; bool _hasLanded;
+    SpriteRenderer _hot;                                   // additive butt silhouette
+    Label _prompt; float _promptAlpha = 1f;                // "hold to rotate" fades in while the dog spins
+    readonly List<LineRenderer> _linesBack = new List<LineRenderer>();   // purple under the cream burst lines
+    readonly Vector3[] _targetPts = new Vector3[41];
 
     // butt highlight
     SpriteRenderer _outline, _flash, _glow;
@@ -130,6 +146,7 @@ static Sprite _glowSprite, _starSprite, _squareSprite;
         BuildStars();
         BuildRing();
         BuildLines();
+        BuildTarget();
         SetVisible(false);
     }
 
@@ -189,6 +206,11 @@ static Material LoadMat(string resource, string shaderName)
 
         _flash = MakeBodyCopy("flash", _body.sortingOrder + 1, 1.0f);
 
+        // The butt end itself goes white-hot: the silhouette drawn additively, masked to the butt.
+        _hot = MakeBodyCopy("hot", _body.sortingOrder + 1, 1.0f);
+        _hot.material = _glowMat;
+        _hot.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
+
         var glowGo = new GameObject(ChildPrefix + "glow");
         glowGo.transform.SetParent(_body.transform, false);
         glowGo.transform.localPosition = new Vector3(sb.center.x, sb.min.y + h * glowHeightFraction, 0f);
@@ -239,14 +261,34 @@ SpriteRenderer MakeBodyCopy(string name, int order, float scale)
         _ring.loop = true;
     }
 
-    void BuildLines()
+void BuildLines()
     {
         for (int i = 0; i < burstLines; i++)
         {
-            _lines.Add(MakeLine("line" + i, 2, 0.06f));
+            var back = MakeLine("lineback" + i, 2, 0.07f);   // purple ink under the cream stroke, like the mock
+            back.sortingOrder = sortingOrder - 1;
+            _linesBack.Add(back);
+            _lines.Add(MakeLine("line" + i, 2, 0.04f));
             _lineDelay.Add(0f);
         }
     }
+
+void BuildTarget()
+    {
+        _target = MakeLine("target", _targetPts.Length, 0.08f);
+        _target.loop = true;
+        _target.sortingOrder = sortingOrder - 1;
+        var go = new GameObject(ChildPrefix + "target-glow");
+        go.transform.SetParent(_fxRoot, false);
+        _targetGlow = go.AddComponent<SpriteRenderer>();
+        _targetGlow.sprite = GlowSprite();
+        _targetGlow.material = _glowMat;
+        _targetGlow.sortingLayerID = _body.sortingLayerID;
+        _targetGlow.sortingOrder = sortingOrder - 2;
+        _targetGlow.color = new Color(glowColor.r, glowColor.g, glowColor.b, 0f);
+        _targetGlow.enabled = false;
+    }
+
 
     LineRenderer MakeLine(string name, int positions, float width)
     {
@@ -288,6 +330,7 @@ SpriteRenderer MakeBodyCopy(string name, int order, float scale)
         if (_fxRoot != null) Destroy(_fxRoot.gameObject);
         foreach (var o in _outlines) if (o != null) Destroy(o.gameObject);
         if (_flash != null) Destroy(_flash.gameObject);
+        if (_hot != null) Destroy(_hot.gameObject);
         if (_glow != null) Destroy(_glow.gameObject);
         if (_mask != null) Destroy(_mask.gameObject);
     }
@@ -303,6 +346,7 @@ void OnLanding(TrampolineLandingInfo info)
     {
         if (!Showing() || info.Dog != _player) return;
         _falling = false;
+        _hasLanded = true;
         _sinceLanding = 0f;
         _restHeight = _player.HeightAbovePlaySurface;
         Bounds b = _body.bounds;
@@ -363,34 +407,38 @@ float HighlightStrength()
     {
         float post = _sinceLanding < highlightDecaySeconds
             ? 1f - Smooth(_sinceLanding / highlightDecaySeconds) : 0f;
-        float pre = 0f;
-        if (_falling)
-        {
-            // measured from the resting height, not the pan surface: the body centre
-            // sits ~1.7 units above the surface when landed, so the raw ratio never reached 1
-            float span = Mathf.Max(0.5f, _apexHeight - _restHeight);
-            float progress = 1f - Mathf.Clamp01((_player.HeightAbovePlaySurface - _restHeight) / span);
-            pre = Smooth((progress - highlightStartsAt) / Mathf.Max(0.01f, 1f - highlightStartsAt));
-        }
+        float pre = _falling
+            ? Smooth((FallProgress() - highlightStartsAt) / Mathf.Max(0.01f, 1f - highlightStartsAt))
+            : 0f;
         return Mathf.Max(pre, post);
     }
+
+// 0 at the apex, 1 at the resting height. Measured from the resting height, not the
+    // pan surface: the body centre sits ~1.7 units above the surface when landed.
+    float FallProgress()
+    {
+        if (!_falling) return 0f;
+        float span = Mathf.Max(0.5f, _apexHeight - _restHeight);
+        return 1f - Mathf.Clamp01((_player.HeightAbovePlaySurface - _restHeight) / span);
+    }
+
 
 void UpdateHighlight(float dt)
     {
         float k = HighlightStrength();
         if (_outline.sprite != _body.sprite || _outline.flipX != _body.flipX || _outline.flipY != _body.flipY)
         {
-            _flash.sprite = _body.sprite; _flash.flipX = _body.flipX; _flash.flipY = _body.flipY;
+            _flash.sprite = _hot.sprite = _body.sprite; _flash.flipX = _hot.flipX = _body.flipX; _flash.flipY = _hot.flipY = _body.flipY;
             foreach (var o in _outlines) { o.sprite = _body.sprite; o.flipX = _body.flipX; o.flipY = _body.flipY; }
         }
 
         Vector3 bs = _body.transform.lossyScale;
         float sx = Mathf.Max(0.001f, Mathf.Abs(bs.x)), sy = Mathf.Max(0.001f, Mathf.Abs(bs.y)), sz = Mathf.Max(0.001f, Mathf.Abs(bs.z));
 
-        var oc = outlineColor; oc.a = outlineColor.a * k;
-        // punch a little thicker right at the touch
+        // white contour: mock = 12 offsets, alpha 0.35 + 0.65k, a punch right at the touch
+        var oc = outlineColor; oc.a = k > 0.01f ? outlineColor.a * Mathf.Min(1f, 0.35f + 0.65f * k) : 0f;
         float punch = _sinceLanding < 0.12f ? 1f + 0.5f * (1f - _sinceLanding / 0.12f) : 1f;
-        float th = outlineThickness * punch;
+        float th = outlineThickness * (0.7f + 0.3f * k) * punch;
         for (int i = 0; i < _outlines.Count; i++)
         {
             float a = i * Mathf.PI * 2f / _outlines.Count;
@@ -398,6 +446,8 @@ void UpdateHighlight(float dt)
             _outlines[i].transform.localPosition = new Vector3(Mathf.Cos(a) * th / sx, Mathf.Sin(a) * th / sy, outlineDepth / sz);
         }
 
+        // the butt itself goes white-hot (additive silhouette) with a soft halo behind it
+        _hot.color = new Color(1f, 1f, 1f, hotStrength * k);
         var gc = glowColor; gc.a = glowColor.a * k;
         _glow.color = gc;
         float r = glowRadius * (0.6f + 0.4f * k) * 2f;
@@ -409,6 +459,30 @@ void UpdateHighlight(float dt)
 
     void UpdateLanding(float dt)
     {
+        // pulsing target on the pan while the dog falls: the glowing end goes here
+        bool targetOn = landingTarget && _hasLanded && _falling && _target != null;
+        if (_target != null) _target.enabled = targetOn;
+        if (_targetGlow != null) _targetGlow.enabled = targetOn;
+        if (targetOn)
+        {
+            float k = FallProgress();
+            float pulse = 0.7f + 0.3f * Mathf.Sin(Time.time * 9f);
+            float a = Mathf.Clamp01(0.3f + 0.7f * k) * pulse;
+            float rx = targetRx * (1.2f - 0.2f * k), ry = targetRy * (1.2f - 0.2f * k);
+            for (int i = 0; i < _targetPts.Length; i++)
+            {
+                float ang = i / (float)(_targetPts.Length - 1) * Mathf.PI * 2f;
+                _targetPts[i] = new Vector3(_landPos.x + Mathf.Cos(ang) * rx, _landPos.y + Mathf.Sin(ang) * ry, _landPos.z);
+            }
+            _target.SetPositions(_targetPts);
+            var c = glowColor; c.a = a;
+            _target.startColor = _target.endColor = c;
+            _targetGlow.transform.position = _landPos;
+            _targetGlow.transform.localScale = new Vector3(rx * 2.6f, ry * 2.6f, 1f);
+            var g = glowColor; g.a = a * 0.6f;
+            _targetGlow.color = g;
+        }
+
         // ring running out across the pan from the butt
         bool ringOn = _sinceLanding < ringSeconds;
         _ring.enabled = ringOn;
@@ -427,21 +501,26 @@ void UpdateHighlight(float dt)
             _ring.startColor = _ring.endColor = c;
         }
 
-        // burst lines shooting up a beat after the touch
-        float t0 = _sinceLanding - higherDelay;
+        // burst lines shooting up right at the touch (mock: purple ink under a cream stroke)
+        float t0 = _sinceLanding;
         for (int i = 0; i < _lines.Count; i++)
         {
             float a = (t0 - _lineDelay[i]) / 0.45f;
             bool on = a > 0f && a < 1f;
             _lines[i].enabled = on;
+            _linesBack[i].enabled = on;
             if (!on) continue;
             float x = _landPos.x - (burstLines - 1) * 0.2f + i * 0.4f;
-            float len = 0.9f + 0.4f * ((i * 7) % 5) / 5f;
+            float len = 0.9f + 0.9f * ((i * 7) % 5) / 5f;
             float y0 = _landPos.y + a * 3.0f, y1 = y0 + len * (1f - a);
             _lines[i].SetPosition(0, new Vector3(x, y0, _landPos.z));
             _lines[i].SetPosition(1, new Vector3(x, y1, _landPos.z));
+            _linesBack[i].SetPosition(0, new Vector3(x, y0, _landPos.z + 0.01f));
+            _linesBack[i].SetPosition(1, new Vector3(x, y1, _landPos.z + 0.01f));
             var c = inkFill; c.a = 1f - a;
             _lines[i].startColor = _lines[i].endColor = c;
+            var cb = inkOutline; cb.a = 0.92f * (1f - a);
+            _linesBack[i].startColor = _linesBack[i].endColor = cb;
         }
     }
 
@@ -458,9 +537,10 @@ void UpdateHighlight(float dt)
         if (_doc == null || _doc.rootVisualElement == null) return false;
         var start = _doc.rootVisualElement.Q("start-screen");
         _uiParent = start ?? _doc.rootVisualElement;
+        _prompt = _doc.rootVisualElement.Q<Label>("play-prompt");
         _counter = MakeLabel("x1", 30f, -6f);
-        _butt = MakeLabel("BUTT!", 40f, -8f);
-        _higher = MakeLabel("HIGHER!", 46f, -5f);
+        _butt = MakeLabel("BUTT!", 26f, -7f);
+        _higher = MakeLabel("HIGHER!", higherFontSize, -5f);
         return true;
     }
 
@@ -488,6 +568,8 @@ void UpdateHighlight(float dt)
         _butt?.RemoveFromHierarchy();
         _higher?.RemoveFromHierarchy();
         _counter = _butt = _higher = null;
+        if (_prompt != null) _prompt.style.opacity = StyleKeyword.Null;   // hand the prompt back to the controller
+        _prompt = null;
         _uiParent = null;
     }
 
@@ -511,6 +593,14 @@ void UpdateHighlight(float dt)
     {
         if (!EnsureUi()) return;
 
+        // the control hint fades in shortly before the touch, holds through the landing, fades out on the way up
+        if (_prompt != null)
+        {
+            bool promptOn = (_falling && FallProgress() > promptLeadProgress) || _sinceLanding < promptHoldSeconds;
+            _promptAlpha = Mathf.MoveTowards(_promptAlpha, promptOn ? 1f : 0.08f, dt * (promptOn ? 5f : 1.8f));
+            _prompt.style.opacity = _promptAlpha;
+        }
+
         // counter beside the spinning dog
         if (_spinning || _starAlpha > 0.05f)
         {
@@ -528,7 +618,7 @@ void UpdateHighlight(float dt)
         {
             float k = _sinceLanding / 0.75f;
             float sc = EaseOutBack(Mathf.Clamp01(k / 0.18f)) * (1f - 0.15f * Smooth((k - 0.6f) / 0.4f));
-            Place(_butt, PanelPos(new Vector3(_landPos.x + 1.7f, _landPos.y + 0.9f, _landPos.z)), sc, 1f - Smooth((k - 0.65f) / 0.35f));
+            Place(_butt, PanelPos(new Vector3(_landPos.x + 2.1f, _landPos.y + 0.45f, _landPos.z)), sc, 1f - Smooth((k - 0.65f) / 0.35f));
         }
         else _butt.style.opacity = 0f;
 
@@ -537,7 +627,7 @@ void UpdateHighlight(float dt)
         if (t0 >= 0f && t0 < higherSeconds)
         {
             float k = t0 / higherSeconds;
-            float sc = 0.7f + 0.5f * EaseOutBack(Mathf.Clamp01(k / 0.25f));
+            float sc = 0.7f + 0.3f * EaseOutBack(Mathf.Clamp01(k / 0.25f));   // tops out near 1.0, no big overshoot
             Place(_higher, PanelPos(new Vector3(_landPos.x, _landPos.y + 2.2f + higherRise * k, _landPos.z)), sc, 1f - Smooth((k - 0.6f) / 0.4f));
         }
         else _higher.style.opacity = 0f;
@@ -549,12 +639,16 @@ void UpdateHighlight(float dt)
     {
         foreach (var o in _outlines) if (o != null) o.enabled = on;
         if (_flash != null) _flash.enabled = on;
+        if (_hot != null) _hot.enabled = on;
         if (_glow != null) _glow.enabled = on;
         for (int i = 0; i < _stars.Count; i++) if (_stars[i] != null) _stars[i].enabled = on;
         if (!on)
         {
             if (_ring != null) _ring.enabled = false;
+            if (_target != null) _target.enabled = false;
+            if (_targetGlow != null) _targetGlow.enabled = false;
             for (int i = 0; i < _lines.Count; i++) if (_lines[i] != null) _lines[i].enabled = false;
+            for (int i = 0; i < _linesBack.Count; i++) if (_linesBack[i] != null) _linesBack[i].enabled = false;
         }
     }
 

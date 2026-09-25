@@ -76,28 +76,35 @@
    and collapse to 0) and scale-to-fit keeps the art's aspect inside the box. */
 .title-image {
     width: 100%;
-    height: 420px;
+    height: 360px;   /* smaller and higher: the logo sits at ~23-41 % of the screen, behind the dog's apex */
     flex-shrink: 0;
     background-image: url("project://database/Assets/Textures/Title.png?fileID=2800000&guid=73cda8b6395224ee6a9c3de99dd365aa&type=3");
     -unity-background-scale-mode: scale-to-fit;
-    translate: 0 -12%;
+    translate: 0 -50%;
 }
 
 /* play prompt */
+/* play prompt: on the dark pan surface, in the sticker's voice (cream over purple ink) */
 .play-prompt {
-    margin-top: 5%;
-    font-size: var(--font-sm);
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 72.5%;
+    rotate: -3deg;
+    font-size: 16px;
     -unity-font-style: bold;
-    color: rgba(255, 255, 255, 0.85);
+    color: rgb(255, 255, 255);
+    -unity-text-outline-width: 1.1px;
+    -unity-text-outline-color: rgb(255, 255, 255);   /* same colour as the fill: fakes a heavier weight */
     -unity-text-align: middle-center;
-    text-shadow: var(--shadow-text);
-    letter-spacing: 2px;
-    white-space: normal;
-    flex-shrink: 0;
+    text-shadow: 1px 2px 3px rgba(0, 0, 0, 0.75);
+    opacity: 1;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
 }
 
 .play-prompt.pulse-dim {
-    color: rgba(255, 255, 255, 0.3);
+    /* opacity is driven by TitleButtShow on the title screen (fades with the dog's spin) */
 }
 
 .profile-chip {
@@ -136,25 +143,25 @@
     white-space: nowrap;
 }
 
-/* tutorial hint (title screen, top left, the arrow's tail hangs off it).
-   Set in the logo's voice — cream over a purple ink outline, a touch of
-   tilt — because the small gold caption vanished against the tiles. */
+/* tutorial hint (title screen): a cream sticker tag with the logo's purple
+   ink, hung top-centre and tilted a touch, like a price tag on the logo. */
 .tutorial-hint {
     position: absolute;
-    left: 5%;
-    top: 8.5%;
-    width: 72%;
-    font-size: 26px;
-    -unity-font-style: bold;
-    color: rgb(255, 246, 225);
-    -unity-text-outline-width: 1.6px;
-    -unity-text-outline-color: rgb(112, 52, 150);
-    -unity-text-align: middle-left;
-    letter-spacing: 1px;
-    text-shadow: 2px 3px 0 rgba(60, 25, 90, 0.55);
-    white-space: normal;
-    rotate: -4deg;
+    left: 3%;
+    top: 6%;
+    rotate: -3deg;
     transform-origin: left top;
+    padding: 6px 12px 8px 12px;
+    background-color: rgb(255, 246, 225);
+    border-width: 3px;
+    border-color: rgb(112, 52, 150);
+    border-radius: 10px;
+    font-size: 17px;
+    -unity-font-style: bold;
+    color: rgb(112, 52, 150);
+    -unity-text-align: middle-center;
+    letter-spacing: 1px;
+    white-space: nowrap;
 }
 
 /* crash-pose stamp: bridges the intentional freeze before the game-over card */

@@ -74,6 +74,9 @@ public class LensLayoutDirector : MonoBehaviour
     [Range(0.8f, 4f)]
     [SerializeField] float columnHalfWidth = 1.7f;
 
+    [Tooltip("The landing chip only shows when the next dog to land is at least this many seconds ahead of the one after it. Closer than that: no chip, they are 'both now'.")]
+    [SerializeField] float landingChipMinLead = 0.35f;
+
     /// <summary>Below this the lens is left entirely alone, so solo play is untouched.</summary>
     const float FusionEpsilon = 0.001f;
 
@@ -324,13 +327,17 @@ public class LensLayoutDirector : MonoBehaviour
             else
                 _group.Sort((x, y) => _active[x].DogStableCentre.y.CompareTo(_active[y].DogStableCentre.y));
 
-            // The LOWEST dog hosts either way: if the group breaks up on
-            // approach, the bubble that survives is already the one that
-            // matters.
+            // The host is FIXED for the life of the group: the member with the
+            // smallest layout key (the primary dog while it is in). The host
+            // owns the fused bubble — its tint, the shared texture every
+            // camera renders into, the badge anchors, and (for 3+) the middle
+            // spot — so a host that followed the lowest dog swapped all of
+            // that every time two dogs crossed in altitude, which read as the
+            // big lens randomly changing. _active is sorted by layout key, so
+            // the smallest index is the smallest key.
             int host = _group[0];
             for (int k = 1; k < _group.Count; k++)
-                if (_active[_group[k]].DogStableCentre.y < _active[host].DogStableCentre.y)
-                    host = _group[k];
+                if (_group[k] < host) host = _group[k];
             Color tint = _active[host].AccentColor;
 
             // How deeply the bubbles actually sit inside one another, from their
@@ -473,11 +480,12 @@ public class LensLayoutDirector : MonoBehaviour
             // One sky colour for every band of the fused bubble. Bands painted
             // by their own dogs' altitudes differ just enough that the border
             // between them reads as a drawn line.
-            // Which member lands next (lowest dog) — its slot gets the chip.
-            int landingK = 0;
-            for (int k = 1; k < _group.Count; k++)
-                if (_active[_group[k]].DogStableCentre.y < _active[_group[landingK]].DogStableCentre.y)
-                    landingK = k;
+            // Which member lands next — its slot gets the chip. Only a FALLING
+            // dog can land next: a dog that just left the pan is the lowest
+            // for a moment but is on its way up. The lowest faller wins, and
+            // the chip sticks to it until it bounces or another faller is
+            // clearly lower, so two dogs crossing do not make it flicker.
+            int landingK = PickLanding(stamp);
 
             Color bandSky = Color.clear;
             bool bandSkyOk = false;
@@ -607,15 +615,17 @@ public class LensLayoutDirector : MonoBehaviour
                     }
                     lens.SetSplitView(shared, band, ortho);
                     if (bandSkyOk)
-                        lens.SetCloseCamBackground(k == landingK
+                        lens.SetCloseCamBackground(landingK >= 0 && k == landingK
                             ? Color.Lerp(bandSky, _active[_group[landingK]].AccentColor, 0.28f)
                             : bandSky);
                     if (isHost)
                     {
                         lens.SetDisplayTexture(shared);
-                        lens.SetLandingHighlight(
-                            landingK, _group.Count, verticalColumns,
-                            _active[_group[landingK]].AccentColor);
+                        if (landingK >= 0)
+                            lens.SetLandingHighlight(
+                                landingK, _group.Count, verticalColumns,
+                                _active[_group[landingK]].AccentColor);
+                        else lens.ClearLandingHighlight();
                     }
                     else lens.ClearLandingHighlight();
                     if (hostBubbleOk)
@@ -663,6 +673,72 @@ public class LensLayoutDirector : MonoBehaviour
     /// Per pair rather than per lens, or one fused blob widens the threshold for
     /// every dog on screen and swallows a third from far too far away.
     /// </summary>
+    // Which lens holds the landing chip per group (keyed by the group stamp),
+    // so the choice can stick across frames.
+    readonly Dictionary<int, MagnifiyingLens> _landingByStamp = new Dictionary<int, MagnifiyingLens>();
+    const float LandingSwitchMargin = 0.5f;   // world units another faller must be lower by
+
+    int PickLanding(int stamp)
+    {
+        int best = -1;
+        float bestY = float.PositiveInfinity;
+        for (int k = 0; k < _group.Count; k++)
+        {
+            var l = _active[_group[k]];
+            if (l.DogVelocityY >= 0f) continue;
+            if (l.DogStableCentre.y < bestY) { bestY = l.DogStableCentre.y; best = k; }
+        }
+
+        MagnifiyingLens prev;
+        _landingByStamp.TryGetValue(stamp, out prev);
+        int prevK = -1;
+        if (prev != null)
+            for (int k = 0; k < _group.Count; k++)
+                if (_active[_group[k]] == prev) { prevK = k; break; }
+
+        if (prevK >= 0 && _active[_group[prevK]].DogVelocityY < 0f
+            && (best < 0 || _active[_group[prevK]].DogStableCentre.y <= bestY + LandingSwitchMargin))
+            best = prevK;             // still falling and not clearly overtaken: keep it
+        else if (best < 0 && prevK >= 0)
+            best = prevK;             // nobody falling yet: keep the last choice
+        else if (best < 0)
+        {
+            best = 0;                 // fresh group, everyone rising: lowest dog
+            for (int k = 1; k < _group.Count; k++)
+                if (_active[_group[k]].DogStableCentre.y < _active[_group[best]].DogStableCentre.y)
+                    best = k;
+        }
+
+        _landingByStamp[stamp] = _active[_group[best]];
+
+        // Two dogs about to land almost together: a chip on one of them promises
+        // time for the other that the player does not have. Show nothing then.
+        float lead = LandingLead(best);
+        bool hadChip = _chipShownByStamp.TryGetValue(stamp, out bool shown) && shown;
+        float need = hadChip ? landingChipMinLead * 0.6f : landingChipMinLead;   // hysteresis
+        bool showChip = lead >= need;
+        _chipShownByStamp[stamp] = showChip;
+        return showChip ? best : -1;
+    }
+
+    readonly Dictionary<int, bool> _chipShownByStamp = new Dictionary<int, bool>();
+
+    // Seconds between the chosen dog's landing and the next-earliest landing in
+    // the group. +inf when nobody else is falling.
+    float LandingLead(int k)
+    {
+        float mine = _active[_group[k]].SecondsToLanding;
+        if (float.IsInfinity(mine)) return float.PositiveInfinity;
+        float next = float.PositiveInfinity;
+        for (int j = 0; j < _group.Count; j++)
+        {
+            if (j == k) continue;
+            float t = _active[_group[j]].SecondsToLanding;
+            if (t < next) next = t;
+        }
+        return next - mine;
+    }
+
     void AssignGroups(int n)
     {
         _groupId.Clear();

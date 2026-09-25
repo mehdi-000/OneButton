@@ -2105,27 +2105,34 @@ MonoBehaviour:
   starColors:
   - {r: 0.55, g: 0.4, b: 0.8, a: 1}
   - {r: 1, g: 0.97, b: 0.9, a: 1}
+  - {r: 1, g: 0.7, b: 0.28, a: 1}
   - {r: 0.85, g: 0.78, b: 0.95, a: 1}
+  - {r: 1, g: 0.97, b: 0.9, a: 1}
   starTurnsPerSecond: 0.8
   spinDetectDegPerSec: 200
   counterTickDegrees: 120
   counterMax: 3
   buttPortion: 0.42
-  highlightStartsAt: 0.7
+  highlightStartsAt: 0.5
   highlightDecaySeconds: 0.55
   outlineThickness: 0.11
   outlineCopies: 8
   outlineDepth: 0.05
   outlineColor: {r: 1, g: 1, b: 1, a: 1}
-  glowColor: {r: 1, g: 0.78, b: 0.35, a: 0.85}
-  glowRadius: 0.75
+  glowColor: {r: 1, g: 0.88, b: 0.65, a: 0.5}
+  hotStrength: 0.9
+  glowRadius: 0.9
   glowHeightFraction: 0.14
   flashSeconds: 0.1
   ringSeconds: 0.75
   higherDelay: 0.3
   higherSeconds: 0.9
-  higherRise: 2.6
+  higherRise: 2
+  higherFontSize: 19
   burstLines: 9
+  landingTarget: 0
+  targetRx: 0.9
+  targetRy: 0.3
   inkFill: {r: 1, g: 0.97, b: 0.9, a: 1}
   inkOutline: {r: 0.4, g: 0.3, b: 0.62, a: 1}
   accent: {r: 1, g: 0.7, b: 0.28, a: 1}

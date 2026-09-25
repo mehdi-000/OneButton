@@ -20,14 +20,16 @@ public class ParticleEmitter : MonoBehaviour
         GameplayEventBus.TrampolineLanding -= PlayParticles;
     }
 
-    private void PlayParticles(TrampolineLandingInfo info)
+private void PlayParticles(TrampolineLandingInfo info)
     {
+        // No fire trail on the title screen's attract loop; it only clutters the butt show.
+        if (!CrazyPanDogUIController.GameStarted && info.Dog != null && info.Dog.AttractMode)
+            return;
 
         if (info.WasCleanLanding)
         {
             particles.Play();
-        }    
-        
+        }
     }
 
     // Update is called once per frame

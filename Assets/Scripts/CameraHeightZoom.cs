@@ -153,10 +153,20 @@ public class CameraHeightZoom : MonoBehaviour
         // yank the framing under the floor.
         float landingLedY = Mathf.Max(panY, landingDogY + landingVy * landingLookAheadSeconds);
 
+        // The lead belongs to the TRAVELLING camera, where it pulls the frame
+        // down in time for a landing. In the early zoom phase it made the
+        // frame jump open ahead of a rising dog, and that phase felt better
+        // without it (the 2 Sept build) — so it fades in with the cap
+        // approach and the zoom phase frames the dog where it actually is.
+        float leadInZoom = maxOrthoSize > BaseOrthoSize
+            ? Mathf.InverseLerp(maxOrthoSize * 0.7f, maxOrthoSize, orthoNow)
+            : 0f;
+        float landingLedZoom = Mathf.Max(panY, landingDogY + landingVy * landingLookAheadSeconds * leadInZoom);
+
         // Rising: the led position opens the frame before the dog gets there.
         // Falling: the max() keeps the actual dog in charge, so the zoom target
         // never drops a dog that is still on screen.
-        float landingTop = Mathf.Max(landingDogY, landingLedY) + landingDogHeadroom;
+        float landingTop = Mathf.Max(landingDogY, landingLedZoom) + landingDogHeadroom;
         float top = Mathf.Max(landingTop, panY + _packPeak * packAltitudeInfluence);
 
         float wanted = Mathf.Clamp((top - bottom) * 0.5f, BaseOrthoSize, maxOrthoSize);
