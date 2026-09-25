@@ -2129,6 +2129,8 @@ MonoBehaviour:
   higherSeconds: 0.9
   higherRise: 2
   higherFontSize: 19
+  promptHoldSeconds: 0.9
+  promptLeadProgress: 0.7
   burstLines: 9
   landingTarget: 0
   targetRx: 0.9
@@ -2868,6 +2870,7 @@ MonoBehaviour:
   splitBandOrtho: 1.35
   verticalColumns: 1
   columnHalfWidth: 1.7
+  landingChipMinLead: 0.35
 --- !u!4 &1690332936
 Transform:
   m_ObjectHideFlags: 0
