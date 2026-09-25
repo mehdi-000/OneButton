@@ -1,0 +1,95 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0d5386163e1eb465dbf5cff3f3dd7096, type: 3}
+  m_Name: DemoChapter
+  m_EditorClassIdentifier: Assembly-CSharp::StoryChapter
+  beats:
+  - kind: 0
+    heightMeters: 40
+    title: "CHAPTER 1 \xB7 THE CEILING"
+    text: Nobody told the dog the kitchen ceiling was optional.
+    xOffset: -2.2
+    tiltDegrees: -4
+    gullPresent: 1
+    lines: []
+  - kind: 0
+    heightMeters: 120
+    title: THE CLOUDS
+    text: Up here the pan is just a rumour.
+    xOffset: 2.4
+    tiltDegrees: 3
+    gullPresent: 1
+    lines: []
+  - kind: 1
+    heightMeters: 180
+    title: CHAPTER 1
+    text: 
+    xOffset: 0
+    tiltDegrees: -3
+    gullPresent: 1
+    lines:
+    - speaker: 2
+      text: You're the third dog this week.
+    - speaker: 1
+      text: What happened to the other two?
+    - speaker: 2
+      text: The first one cried. The second one bit me.
+    - speaker: 1
+      text: I only land on my butt. Professionally.
+    - speaker: 2
+      text: "\u2026That is the strangest thing I have heard at this altitude."
+  - kind: 0
+    heightMeters: 300
+    title: "CHAPTER 2 \xB7 THIN AIR"
+    text: The gull kept following. Nobody had asked it to.
+    xOffset: -2.4
+    tiltDegrees: 3
+    gullPresent: 1
+    lines: []
+  - kind: 1
+    heightMeters: 400
+    title: CHAPTER 1
+    text: 
+    xOffset: 0
+    tiltDegrees: -3
+    gullPresent: 1
+    lines:
+    - speaker: 2
+      text: Why do you keep going up?
+    - speaker: 1
+      text: There is a UFO at the top. I can feel it.
+    - speaker: 2
+      text: Dogs do not get feelings about UFOs.
+    - speaker: 1
+      text: This one does.
+  - kind: 0
+    heightMeters: 600
+    title: "CHAPTER 3 \xB7 ALMOST THERE"
+    text: Somewhere above, something hummed.
+    xOffset: 2.2
+    tiltDegrees: -3
+    gullPresent: 1
+    lines: []
+  - kind: 1
+    heightMeters: 700
+    title: CHAPTER 1
+    text: 
+    xOffset: 0
+    tiltDegrees: -3
+    gullPresent: 1
+    lines:
+    - speaker: 2
+      text: I cannot fly any higher. This is where I stop.
+    - speaker: 1
+      text: Thanks for the company, bird.
+    - speaker: 2
+      text: Land on your butt, dog.
