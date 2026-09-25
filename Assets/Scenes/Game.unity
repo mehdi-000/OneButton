@@ -1609,9 +1609,10 @@ MonoBehaviour:
   panTarget: {fileID: 0}
   baseOrthoSize: 6
   panBottomPadding: 6
-  landingDogHeadroom: 7
-  packAltitudeInfluence: 0.34
   panBottomPaddingFraction: 0.04
+  landingLookAheadSeconds: 0.4
+  landingDogHeadroom: 7
+  packAltitudeInfluence: 0.45
   packPeakDecay: 0.28
   maxOrthoSize: 300
   travelDogHeadroomFraction: 0.5
@@ -2094,29 +2095,42 @@ MonoBehaviour:
   m_GameObject: {fileID: 1204538549}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1030fa062ceab4c559b52d8b075484d4, type: 3}
+  m_Script: {fileID: 11500000, guid: 9d58821f7975c41c699a361fb51c5363, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::TutorialSpinHint
-  color: {r: 1, g: 0.97, b: 0.9, a: 0.96}
-  lineWidth: 0.15
-  textAnchorViewport: {x: 0.26, y: 0.81}
-  dogAnchorViewport: {x: 0.52, y: 0.6}
-  followSpeed: 35
-  standoffDistance: 0.8
-  curveBulge: 2.4
-  loopCenter1: 0.145
-  loopCenter2: 0.4
-  loopRadius: 0.42
-  loopOpen: 1.22
-  loopAdvance: 0.028
-  bowLeft: 0.6
-  leadIn: 1.5
-  leadInTilt: 0.8
-  arriveTilt: 0.22
-  hookDepth: 2.6
-  arrowHeadSize: 0.62
-  arrowHeadWidth: 0.62
+  m_EditorClassIdentifier: Assembly-CSharp::TitleButtShow
+  starCount: 5
+  starOrbitX: 2.3
+  starOrbitY: 1.3
+  starSize: 0.6
+  starColors:
+  - {r: 0.55, g: 0.4, b: 0.8, a: 1}
+  - {r: 1, g: 0.97, b: 0.9, a: 1}
+  - {r: 0.85, g: 0.78, b: 0.95, a: 1}
+  starTurnsPerSecond: 0.8
+  spinDetectDegPerSec: 200
+  counterTickDegrees: 120
+  counterMax: 3
+  buttPortion: 0.42
+  highlightStartsAt: 0.7
+  highlightDecaySeconds: 0.55
+  outlineThickness: 0.11
+  outlineCopies: 8
+  outlineDepth: 0.05
+  outlineColor: {r: 1, g: 1, b: 1, a: 1}
+  glowColor: {r: 1, g: 0.78, b: 0.35, a: 0.85}
+  glowRadius: 0.75
+  glowHeightFraction: 0.14
+  flashSeconds: 0.1
+  ringSeconds: 0.75
+  higherDelay: 0.3
+  higherSeconds: 0.9
+  higherRise: 2.6
+  burstLines: 9
+  inkFill: {r: 1, g: 0.97, b: 0.9, a: 1}
+  inkOutline: {r: 0.4, g: 0.3, b: 0.62, a: 1}
+  accent: {r: 1, g: 0.7, b: 0.28, a: 1}
   sortingOrder: 400
+  landRingLift: 0.55
 --- !u!1 &1237578364
 GameObject:
   m_ObjectHideFlags: 0

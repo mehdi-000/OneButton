@@ -290,11 +290,11 @@ public class MultiPlayerJuggleController : MonoBehaviour
         if (attract != null)
             Destroy(attract);
 
-        // The clone also inherits the title-screen tutorial arrow; without this
-        // it can draw a stray mini-arrow mid-game.
-        var hint = cloneRootGo.GetComponentInChildren<TutorialSpinHint>();
-        if (hint != null)
-            Destroy(hint);
+        // The clone also inherits the title-screen butt show; without this
+        // it can leave stray stars or a glow mid-game.
+        var show = cloneRootGo.GetComponentInChildren<TitleButtShow>();
+        if (show != null)
+            Destroy(show);
 
         var clone = cloneRootGo.GetComponentInChildren<PlayerController>();
         clone.SetFlipInputManaged(true);
