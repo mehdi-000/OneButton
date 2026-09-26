@@ -28,7 +28,10 @@ public class StoryModeController : MonoBehaviour
     [SerializeField] Vector2 gullViewportAnchor = new Vector2(0.80f, 0.70f);
 
     [Header("Reading")]
-    [Tooltip("A press shorter than this is a tap: it turns the page instead of spinning.")]
+    [Tooltip("Turn the page by swiping right with the held finger: this fraction of the screen width, mostly horizontal. B or the right arrow do the same on a keyboard.")]
+    [SerializeField, Range(0.05f, 0.4f)] float swipeFraction = 0.12f;
+    [SerializeField] float swipeCooldownSeconds = 0.35f;
+    [Tooltip("A press shorter than this also turns the page (mouse users who do not hold).")]
     [SerializeField] float tapMaxSeconds = 0.25f;
     [SerializeField] float charsPerSecond = 42f;
     [Tooltip("The dialogue box only opens while the dog is airborne; it stays open through bounces.")]
@@ -69,6 +72,8 @@ public class StoryModeController : MonoBehaviour
     float _boxAlpha;
     float _pressStart = -1f;
     bool _pressWasHeld;
+    Vector2 _swipeAnchor;
+    float _lastSwipeTime = -10f;
 
     // ── setup ─────────────────────────────────────────────────────────
 
@@ -214,10 +219,12 @@ public class StoryModeController : MonoBehaviour
         _text.style.flexGrow = 1f;
         column.Add(_text);
 
-        _cursor = new Label("▼") { pickingMode = PickingMode.Ignore };
+        _cursor = new Label("swipe  →") { pickingMode = PickingMode.Ignore };
+        _cursor.style.letterSpacing = 1.5f;
+        _cursor.style.unityFontStyleAndWeight = FontStyle.Bold;
         _cursor.style.position = Position.Absolute;
         _cursor.style.right = 12f; _cursor.style.bottom = 8f;
-        _cursor.style.fontSize = 12f;
+        _cursor.style.fontSize = 11f;
         _cursor.style.color = Cream;
         _box.Add(_cursor);
 
@@ -258,9 +265,12 @@ public class StoryModeController : MonoBehaviour
 
     // Tap = press shorter than tapMaxSeconds. Longer presses are spins and are
     // left alone (PlayerController reads them itself).
+// Page turn while holding: swipe right with the held finger (or press B /
+    // right arrow). A short tap works too. Long presses are spins and are left
+    // alone (PlayerController reads them itself).
     void ReadTaps()
     {
-        bool down = false, up = false, held = false;
+        bool down = false, up = false, held = false, key = false;
         var kb = Keyboard.current;
         var ptr = Pointer.current;
         if (kb != null)
@@ -268,16 +278,45 @@ public class StoryModeController : MonoBehaviour
             down |= kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame;
             up |= kb.spaceKey.wasReleasedThisFrame || kb.enterKey.wasReleasedThisFrame;
             held |= kb.spaceKey.isPressed || kb.enterKey.isPressed;
+            key = kb.bKey.wasPressedThisFrame || kb.rightArrowKey.wasPressedThisFrame;
         }
+        Vector2 pos = Vector2.zero;
+        bool ptrHeld = false;
         if (ptr != null)
         {
             down |= ptr.press.wasPressedThisFrame;
             up |= ptr.press.wasReleasedThisFrame;
-            held |= ptr.press.isPressed;
+            ptrHeld = ptr.press.isPressed;
+            held |= ptrHeld;
+            pos = ptr.position.ReadValue();
         }
 
-        if (down && _pressStart < 0f) { _pressStart = Time.unscaledTime; _pressWasHeld = false; }
+        if (key) OnTap();
+
+        if (down && _pressStart < 0f)
+        {
+            _pressStart = Time.unscaledTime;
+            _pressWasHeld = false;
+            _swipeAnchor = pos;
+        }
         if (_pressStart >= 0f && held && Time.unscaledTime - _pressStart > tapMaxSeconds) _pressWasHeld = true;
+
+        // swipe right while the finger stays down
+        if (ptrHeld && _pressStart >= 0f)
+        {
+            float dx = pos.x - _swipeAnchor.x;
+            float dy = pos.y - _swipeAnchor.y;
+            if (dx < 0f) _swipeAnchor = pos;                       // moving left re-arms from there
+            else if (dx >= swipeFraction * Screen.width && Mathf.Abs(dy) < dx
+                     && Time.unscaledTime - _lastSwipeTime > swipeCooldownSeconds)
+            {
+                _lastSwipeTime = Time.unscaledTime;
+                _swipeAnchor = pos;
+                _pressWasHeld = true;                              // the release after a swipe is not a tap
+                OnTap();
+            }
+        }
+
         if (up && _pressStart >= 0f)
         {
             bool tap = !_pressWasHeld && Time.unscaledTime - _pressStart <= tapMaxSeconds;
