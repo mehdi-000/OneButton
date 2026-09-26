@@ -16,6 +16,8 @@ public class StoryNpc : MonoBehaviour
     public float bobSpeed = 2.2f;
     [Tooltip("True if the sprite art looks LEFT at rest (the gull does).")]
     public bool artFacesLeft = true;
+    [Tooltip("Character width as a fraction of the visible width, so it reads the same at every altitude (the camera zooms out a lot). 0 = keep the fixed scale.")]
+    public float viewWidthFraction = 0.16f;
 
     Vector3 _vel;
     SpriteRenderer _sr;
@@ -45,6 +47,14 @@ public class StoryNpc : MonoBehaviour
 
     void LateUpdate()
     {
+        var cam = Camera.main;
+        if (cam != null && viewWidthFraction > 0f && _sr != null && _sr.sprite != null)
+        {
+            float viewWidth = cam.orthographicSize * 2f * cam.aspect;
+            float unit = Mathf.Max(0.01f, _sr.sprite.bounds.size.x);
+            float k = viewWidthFraction * viewWidth / unit;
+            transform.localScale = Vector3.one * k;
+        }
         Vector3 target = Target();
         target.y += Mathf.Sin(Time.time * bobSpeed + _phase) * bobAmplitude;
         transform.position = Vector3.SmoothDamp(transform.position, target, ref _vel, smoothTime, 80f, Time.deltaTime);

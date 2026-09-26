@@ -43,8 +43,6 @@ public class StoryModeController : MonoBehaviour
     [Tooltip("Turn the page by swiping right with the held finger: this fraction of the screen width, mostly horizontal. B or the right arrow do the same on a keyboard.")]
     [SerializeField, Range(0.05f, 0.4f)] float swipeFraction = 0.12f;
     [SerializeField] float swipeCooldownSeconds = 0.35f;
-    [Tooltip("A press shorter than this also turns the page (mouse users who do not hold).")]
-    [SerializeField] float tapMaxSeconds = 0.25f;
     [SerializeField] float charsPerSecond = 42f;
 
     [Header("UFO ending")]
@@ -92,7 +90,6 @@ public class StoryModeController : MonoBehaviour
 
     // input
     float _pressStart = -1f;
-    bool _pressWasHeld;
     Vector2 _swipeAnchor;
     float _lastSwipeTime = -10f;
 
@@ -137,6 +134,14 @@ public class StoryModeController : MonoBehaviour
         BuildNpcs();
     }
 
+    void EnsureNpcs()
+    {
+        if (chapter == null || _npcs.Count >= chapter.beats.Count) return;
+        foreach (var n in FindObjectsByType<StoryNpc>(FindObjectsSortMode.None)) Destroy(n.gameObject);
+        _npcs.Clear();
+        BuildNpcs();
+    }
+
     float ReadGoalHeight()
     {
         var ui = FindAnyObjectByType<CrazyPanDogUIController>();
@@ -169,8 +174,6 @@ public class StoryModeController : MonoBehaviour
             npc.face = _body;
             npc.SnapToSpot();
             _npcs.Add(npc);
-            _bubblePop.Add(0f);
-            _bubbleArmed.Add(true);
         }
     }
 
@@ -240,6 +243,8 @@ public class StoryModeController : MonoBehaviour
             _root.Insert(InsertIndex(), bubble);
             _bubbles.Add(bubble);
             _bubbleLabels.Add(text);
+            _bubblePop.Add(0f);
+            _bubbleArmed.Add(true);
         }
     }
 
@@ -309,6 +314,7 @@ public class StoryModeController : MonoBehaviour
     void Update()
     {
         if (!EnsureUi()) return;
+        EnsureNpcs();
 
         if (!Playing)
         {
@@ -333,61 +339,30 @@ public class StoryModeController : MonoBehaviour
         FadeBox();
     }
 
-    // ── input: swipe right while holding, B / right arrow, or a short tap ──
+    // ── input: swipe right while holding (touch or mouse), or B / right arrow ──
 
     void ReadTaps()
     {
-        bool down = false, up = false, held = false, key = false;
         var kb = Keyboard.current;
+        if (kb != null && (kb.bKey.wasPressedThisFrame || kb.rightArrowKey.wasPressedThisFrame)) OnTap();
+
         var ptr = Pointer.current;
-        if (kb != null)
-        {
-            down |= kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame;
-            up |= kb.spaceKey.wasReleasedThisFrame || kb.enterKey.wasReleasedThisFrame;
-            held |= kb.spaceKey.isPressed || kb.enterKey.isPressed;
-            key = kb.bKey.wasPressedThisFrame || kb.rightArrowKey.wasPressedThisFrame;
-        }
-        Vector2 pos = Vector2.zero;
-        bool ptrHeld = false;
-        if (ptr != null)
-        {
-            down |= ptr.press.wasPressedThisFrame;
-            up |= ptr.press.wasReleasedThisFrame;
-            ptrHeld = ptr.press.isPressed;
-            held |= ptrHeld;
-            pos = ptr.position.ReadValue();
-        }
+        if (ptr == null) return;
+        Vector2 pos = ptr.position.ReadValue();
+        if (ptr.press.wasPressedThisFrame) { _pressStart = Time.unscaledTime; _swipeAnchor = pos; }
+        if (!ptr.press.isPressed) { _pressStart = -1f; return; }
+        if (_pressStart < 0f) { _pressStart = Time.unscaledTime; _swipeAnchor = pos; }
 
-        if (key) OnTap();
-
-        if (down && _pressStart < 0f)
+        // swipe right while the finger (or mouse button) stays down
+        float dx = pos.x - _swipeAnchor.x;
+        float dy = pos.y - _swipeAnchor.y;
+        if (dx < 0f) _swipeAnchor = pos;                       // moving left re-arms from there
+        else if (dx >= swipeFraction * Screen.width && Mathf.Abs(dy) < dx
+                 && Time.unscaledTime - _lastSwipeTime > swipeCooldownSeconds)
         {
-            _pressStart = Time.unscaledTime;
-            _pressWasHeld = false;
+            _lastSwipeTime = Time.unscaledTime;
             _swipeAnchor = pos;
-        }
-        if (_pressStart >= 0f && held && Time.unscaledTime - _pressStart > tapMaxSeconds) _pressWasHeld = true;
-
-        if (ptrHeld && _pressStart >= 0f)
-        {
-            float dx = pos.x - _swipeAnchor.x;
-            float dy = pos.y - _swipeAnchor.y;
-            if (dx < 0f) _swipeAnchor = pos;
-            else if (dx >= swipeFraction * Screen.width && Mathf.Abs(dy) < dx
-                     && Time.unscaledTime - _lastSwipeTime > swipeCooldownSeconds)
-            {
-                _lastSwipeTime = Time.unscaledTime;
-                _swipeAnchor = pos;
-                _pressWasHeld = true;
-                OnTap();
-            }
-        }
-
-        if (up && _pressStart >= 0f)
-        {
-            bool tap = !_pressWasHeld && Time.unscaledTime - _pressStart <= tapMaxSeconds;
-            _pressStart = -1f;
-            if (tap) OnTap();
+            OnTap();
         }
     }
 
@@ -411,6 +386,7 @@ public class StoryModeController : MonoBehaviour
     void UpdateEncounters()
     {
         if (chapter == null) return;
+        if (_bubbleArmed.Count < chapter.beats.Count || _npcs.Count < chapter.beats.Count) return;
         float h = player.HeightAbovePlaySurface;
         for (int i = 0; i < chapter.beats.Count; i++)
         {
@@ -437,7 +413,7 @@ public class StoryModeController : MonoBehaviour
     void PlaceBubbles()
     {
         var cam = Camera.main;
-        if (cam == null || _bubbles.Count == 0) return;
+        if (cam == null || _bubbles.Count == 0 || _npcs.Count < _bubbles.Count || _bubblePop.Count < _bubbles.Count) return;
         bool show = Playing && _activeBeat < 0;
         float h = player != null ? player.HeightAbovePlaySurface : 0f;
         for (int i = 0; i < _bubbles.Count; i++)
