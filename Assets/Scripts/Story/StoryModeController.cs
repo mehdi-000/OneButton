@@ -69,7 +69,9 @@ public class StoryModeController : MonoBehaviour
 
     VisualElement _root;
     VisualElement _box, _portrait;
-    Label _name, _text, _cursor;
+    Label _name, _text;
+    SwipeHint _cursor;                 // the little hand that slides right until the player swipes once
+    bool _swipedOnce;
 
     // encounters
     readonly List<StoryNpc> _npcs = new List<StoryNpc>();
@@ -294,13 +296,10 @@ public class StoryModeController : MonoBehaviour
         _text.style.flexGrow = 1f;
         column.Add(_text);
 
-        _cursor = new Label("swipe  →") { pickingMode = PickingMode.Ignore };
+        _cursor = new SwipeHint { pickingMode = PickingMode.Ignore };
         _cursor.style.position = Position.Absolute;
-        _cursor.style.right = 12f; _cursor.style.bottom = 8f;
-        _cursor.style.fontSize = 11f;
-        _cursor.style.letterSpacing = 1.5f;
-        _cursor.style.unityFontStyleAndWeight = FontStyle.Bold;
-        _cursor.style.color = Orange;
+        _cursor.style.right = 10f; _cursor.style.bottom = 6f;
+        _cursor.style.width = 92f; _cursor.style.height = 44f;
         _box.Add(_cursor);
 
         _root.Insert(InsertIndex(), _box);
@@ -362,6 +361,7 @@ public class StoryModeController : MonoBehaviour
         {
             _lastSwipeTime = Time.unscaledTime;
             _swipeAnchor = pos;
+            if (_activeBeat >= 0) _swipedOnce = true;
             OnTap();
         }
     }
@@ -477,7 +477,10 @@ public class StoryModeController : MonoBehaviour
             _text.text = line.text.Substring(0, n);
             if (n >= line.text.Length) _typing = false;
         }
-        _cursor.style.opacity = _typing ? 0f : (Mathf.Sin(Time.time * 6f) > 0f ? 1f : 0.35f);
+        _cursor.style.opacity = _typing ? 0f : (_swipedOnce ? 0.55f : 1f);
+        _cursor.Phase = Mathf.Repeat(Time.unscaledTime, 1.6f) / 1.6f;
+        _cursor.Subtle = _swipedOnce;
+        _cursor.MarkDirtyRepaint();
     }
 
     void CloseDialogue(bool markDone)
@@ -722,6 +725,82 @@ public class StoryModeController : MonoBehaviour
         const float c1 = 1.70158f, c3 = c1 + 1f;
         x = Mathf.Clamp01(x);
         return 1f + c3 * Mathf.Pow(x - 1f, 3f) + c1 * Mathf.Pow(x - 1f, 2f);
+    }
+
+    /// <summary>
+    /// The swipe hint: a small pointing hand that slides to the right with a
+    /// motion trail, on a loop, until the player has swiped once; after that a
+    /// smaller, quieter version. Drawn with Painter2D so it needs no font glyph.
+    /// </summary>
+    class SwipeHint : VisualElement
+    {
+        public float Phase;      // 0..1 along the loop
+        public bool Subtle;
+
+        public SwipeHint() { generateVisualContent += Draw; }
+
+        static float EaseInOut(float x) { x = Mathf.Clamp01(x); return x * x * (3f - 2f * x); }
+
+        void Draw(MeshGenerationContext ctx)
+        {
+            var p = ctx.painter2D;
+            float w = resolvedStyle.width, h = resolvedStyle.height;
+            float m = EaseInOut((Phase - 0.2f) / 0.5f);      // rest, slide, rest
+            float travel = Subtle ? 14f : 30f;
+            float x = w - 30f - travel + travel * m;
+            float y = h * 0.5f;
+            float scale = Subtle ? 0.75f : 1f;
+
+            float trailA = Subtle ? 0f : Mathf.Sin(Mathf.Clamp01(m) * Mathf.PI);
+            if (trailA > 0.02f)
+            {
+                p.lineCap = LineCap.Round;
+                p.strokeColor = new Color(1f, 0.70f, 0.28f, 0.9f * trailA);
+                p.lineWidth = 4f;
+                p.BeginPath(); p.MoveTo(new Vector2(x - 34f * m - 6f, y + 4f)); p.LineTo(new Vector2(x - 6f, y + 4f)); p.Stroke();
+                p.strokeColor = new Color(1f, 0.70f, 0.28f, 0.5f * trailA);
+                p.lineWidth = 2.5f;
+                p.BeginPath(); p.MoveTo(new Vector2(x - 26f * m - 6f, y - 4f)); p.LineTo(new Vector2(x - 6f, y - 4f)); p.Stroke();
+            }
+
+            var fill = new Color(1f, 0.965f, 0.882f);
+            var ink = new Color(0.44f, 0.20f, 0.59f);
+            p.lineJoin = LineJoin.Round;
+            p.lineCap = LineCap.Round;
+            p.fillColor = fill;
+            p.strokeColor = ink;
+            p.lineWidth = 2f;
+
+            float fw = 7f * scale, fh = 16f * scale;     // index finger
+            float pw = 18f * scale, ph = 14f * scale;    // palm
+            float top = y - 16f * scale;
+            p.BeginPath();
+            p.MoveTo(new Vector2(x - fw * 0.5f, top + fw * 0.5f));
+            p.Arc(new Vector2(x, top + fw * 0.5f), fw * 0.5f, 180f, 360f);
+            p.LineTo(new Vector2(x + fw * 0.5f, top + fh));
+            p.LineTo(new Vector2(x - fw * 0.5f, top + fh));
+            p.ClosePath(); p.Fill(); p.Stroke();
+
+            float px0 = x - pw * 0.55f, py0 = top + fh - 2f;
+            p.BeginPath();
+            p.MoveTo(new Vector2(px0 + 4f, py0));
+            p.LineTo(new Vector2(px0 + pw - 4f, py0));
+            p.Arc(new Vector2(px0 + pw - 4f, py0 + 4f), 4f, 270f, 360f);
+            p.LineTo(new Vector2(px0 + pw, py0 + ph - 5f));
+            p.Arc(new Vector2(px0 + pw - 5f, py0 + ph - 5f), 5f, 0f, 90f);
+            p.LineTo(new Vector2(px0 + 5f, py0 + ph));
+            p.Arc(new Vector2(px0 + 5f, py0 + ph - 5f), 5f, 90f, 180f);
+            p.LineTo(new Vector2(px0, py0 + 4f));
+            p.Arc(new Vector2(px0 + 4f, py0 + 4f), 4f, 180f, 270f);
+            p.ClosePath(); p.Fill(); p.Stroke();
+
+            p.lineWidth = 1.5f;
+            for (int i = 1; i <= 2; i++)
+            {
+                float kx = px0 + pw * (0.25f + 0.25f * i) + 2f;
+                p.BeginPath(); p.MoveTo(new Vector2(kx, py0 + 1f)); p.LineTo(new Vector2(kx, py0 + 6f)); p.Stroke();
+            }
+        }
     }
 
     /// <summary>
