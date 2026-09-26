@@ -2207,11 +2207,19 @@ MonoBehaviour:
   dogPortrait: {fileID: 8369274156471648773, guid: a0df5e16405194cd3a55d0a9aa5fde3c, type: 3}
   dogPortraitFocusY: 0.05
   gullSprite: {fileID: -2224067502092878112, guid: cc0e118512e0b2d468c02de14997f8a5, type: 3}
-  gullScale: 0.09
-  gullViewportAnchor: {x: 0.8, y: 0.7}
+  talkerViewportAnchor: {x: 0.8, y: 0.7}
+  bubbleLeadMeters: 60
+  talkTriggerMeters: 12
+  bubbleFadeAboveMeters: 40
+  swipeFraction: 0.12
+  swipeCooldownSeconds: 0.35
   tapMaxSeconds: 0.25
   charsPerSecond: 42
-  openOnlyAirborne: 1
+  ufoLeadMeters: 90
+  ufoAboveGoalMeters: 30
+  ufoViewWidthFraction: 0.55
+  traceRadiusFraction: 0.09
+  keyboardTraceSeconds: 2.5
   titleStickerText: 'STORY MODE
 
     <size=62%><color=#8A5CC0>CLIMB. MEET THE GULL.

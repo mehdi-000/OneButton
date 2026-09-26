@@ -3822,6 +3822,14 @@ public class CrazyPanDogUIController : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Optional gate a scene can set before the finite ending's UFO boarding
+    /// starts (the story mode runs its trace challenge here). While it returns
+    /// false the end flow waits; the phase stays None, so the boarding skip does
+    /// not fire. Null = no gate.
+    /// </summary>
+    public static System.Func<bool> EndFlowGate;
+
     IEnumerator EndFlowRoutine()
     {
         HideElement(_gameHud);
@@ -3831,6 +3839,9 @@ public class CrazyPanDogUIController : MonoBehaviour
         HideElement(_cheeringCrowd);
         HideElement(_gameEndOverlay);
         HideElement(_gameEndCredits);
+
+        while (EndFlowGate != null && !EndFlowGate())
+            yield return null;
 
         // Phase 1: pandog gets sucked into the UFO (world stays visible).
         _endPhase = EndFlowPhase.UfoBoarding;

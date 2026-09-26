@@ -1,15 +1,18 @@
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
 /// <summary>
-/// Story mode: one dog, a ceiling far up, and a story that arrives as the dog
-/// climbs. Comic panels hang in the air at their altitude and are read in
-/// passing; conversations open a visual-novel box at the bottom, with the gull
-/// flying alongside. Hold = spin as always; a short tap turns the page.
+/// Story mode: one dog, a ceiling far up, and characters waiting at the side
+/// of the climb. Each one calls out in a speech bubble the first time the dog
+/// gets close, then the visual-novel box opens for the conversation (swipe
+/// right while holding to turn the page). At the top the UFO appears; before
+/// it beams the dog up, a Challenger-style slam asks the player to trace the
+/// UFO's outline with the held finger.
 ///
-/// Everything visual is built in code on the scene's UIDocument, so the game's
+/// All visuals are built in code on the scene's UIDocument, so the game's
 /// UXML/USS stay untouched. Texts live in a StoryChapter asset.
 /// </summary>
 public class StoryModeController : MonoBehaviour
@@ -23,9 +26,18 @@ public class StoryModeController : MonoBehaviour
     [SerializeField] Sprite dogPortrait;
     [Tooltip("Vertical position of the portrait crop: 0 = top of the sprite (the dog's head), 1 = bottom.")]
     [SerializeField, Range(0f, 1f)] float dogPortraitFocusY = 0.05f;
+    [Tooltip("Default character sprite when a beat has none.")]
     [SerializeField] Sprite gullSprite;
-    [SerializeField] float gullScale = 0.09f;
-    [SerializeField] Vector2 gullViewportAnchor = new Vector2(0.80f, 0.70f);
+    [Tooltip("Where the talking character hovers during a conversation, viewport 0..1.")]
+    [SerializeField] Vector2 talkerViewportAnchor = new Vector2(0.80f, 0.70f);
+
+    [Header("Encounters")]
+    [Tooltip("The speech bubble pops when the dog is this many metres below the character.")]
+    [SerializeField] float bubbleLeadMeters = 60f;
+    [Tooltip("The conversation opens when the dog is this close below the character (or above it).")]
+    [SerializeField] float talkTriggerMeters = 12f;
+    [Tooltip("The bubble fades once the dog is this far above the character.")]
+    [SerializeField] float bubbleFadeAboveMeters = 40f;
 
     [Header("Reading")]
     [Tooltip("Turn the page by swiping right with the held finger: this fraction of the screen width, mostly horizontal. B or the right arrow do the same on a keyboard.")]
@@ -34,8 +46,18 @@ public class StoryModeController : MonoBehaviour
     [Tooltip("A press shorter than this also turns the page (mouse users who do not hold).")]
     [SerializeField] float tapMaxSeconds = 0.25f;
     [SerializeField] float charsPerSecond = 42f;
-    [Tooltip("The dialogue box only opens while the dog is airborne; it stays open through bounces.")]
-    [SerializeField] bool openOnlyAirborne = true;
+
+    [Header("UFO ending")]
+    [Tooltip("The UFO appears once the dog is this many metres below the goal.")]
+    [SerializeField] float ufoLeadMeters = 90f;
+    [Tooltip("How far above the goal height the UFO hovers.")]
+    [SerializeField] float ufoAboveGoalMeters = 30f;
+    [Tooltip("UFO width as a fraction of the visible width when it appears.")]
+    [SerializeField, Range(0.2f, 1f)] float ufoViewWidthFraction = 0.55f;
+    [Tooltip("How close the finger must stay to the outline, as a fraction of the screen width.")]
+    [SerializeField, Range(0.03f, 0.2f)] float traceRadiusFraction = 0.09f;
+    [Tooltip("Keyboard players cannot trace: holding Space completes the outline in this many seconds.")]
+    [SerializeField] float keyboardTraceSeconds = 2.5f;
 
     [Header("Title")]
     [SerializeField] string titleStickerText = "STORY MODE\n<size=62%><color=#8A5CC0>CLIMB. MEET THE GULL. READ.</color></size>";
@@ -45,35 +67,40 @@ public class StoryModeController : MonoBehaviour
     static readonly Color Ink = new Color(0.44f, 0.20f, 0.59f);
     static readonly Color InkDark = new Color(0.15f, 0.086f, 0.22f);
     static readonly Color Orange = new Color(1f, 0.70f, 0.28f);
+    static readonly Color Cyan = new Color(0.62f, 0.97f, 1f);
 
     VisualElement _root;
-    VisualElement _box, _portrait, _cursor;
-    Label _name, _text;
-    readonly List<VisualElement> _panels = new List<VisualElement>();
-    readonly List<StoryBeat> _panelBeats = new List<StoryBeat>();
-    readonly List<float> _panelPop = new List<float>();      // 0 = not yet popped in, 1 = standing
-    float _panelX;                                          // fixed world column for the panels (the pan's centre)
+    VisualElement _box, _portrait;
+    Label _name, _text, _cursor;
 
-    [Header("Panels")]
-    [Tooltip("A panel pops in once the dog is this many metres below it, then stands still.")]
-    [SerializeField] float panelPopLeadMeters = 70f;
-    [Tooltip("A panel fades out once the dog is this many metres above it.")]
-    [SerializeField] float panelFadeAboveMeters = 50f;
-    [SerializeField] float panelPopSeconds = 0.45f;
-
-    StorySeagull _gull;
+    // encounters
+    readonly List<StoryNpc> _npcs = new List<StoryNpc>();
+    readonly List<VisualElement> _bubbles = new List<VisualElement>();
+    readonly List<Label> _bubbleLabels = new List<Label>();
+    readonly List<float> _bubblePop = new List<float>();
+    readonly List<bool> _bubbleArmed = new List<bool>();   // may pop when the dog next approaches
+    float _column;                                         // fixed world x of the climb (pan centre)
     Collider2D _surface;
     Transform _body;
 
+    // dialogue
     int _activeBeat = -1;
     int _line;
-    float _typed;          // characters revealed so far
+    float _typed;
     bool _typing;
     float _boxAlpha;
+
+    // input
     float _pressStart = -1f;
     bool _pressWasHeld;
     Vector2 _swipeAnchor;
     float _lastSwipeTime = -10f;
+
+    // ending
+    GameObject _ufo;
+    bool _ufoPlaced;
+    bool _challengeRunning, _challengeDone;
+    float _goal = 800f;
 
     // ── setup ─────────────────────────────────────────────────────────
 
@@ -87,31 +114,64 @@ public class StoryModeController : MonoBehaviour
         }
         var bounce = FindAnyObjectByType<bounce>();
         if (bounce != null) _surface = bounce.GetComponent<Collider2D>();
-        _panelX = _surface != null ? _surface.bounds.center.x : 0f;
+        _column = _surface != null ? _surface.bounds.center.x : 0f;
         if (player != null) _body = player.transform;
         if (chapter != null) foreach (var b in chapter.beats) b.done = false;
+        _goal = ReadGoalHeight();
+        FindUfo();
+    }
+
+    void OnEnable()
+    {
+        GameplayEventBus.GameWon += OnGameWon;
+    }
+
+    void OnDisable()
+    {
+        GameplayEventBus.GameWon -= OnGameWon;
+        if (CrazyPanDogUIController.EndFlowGate == Gate) CrazyPanDogUIController.EndFlowGate = null;
     }
 
     void Start()
     {
-        BuildGull();
-        // UI Toolkit's root exists after the first layout; build lazily in Update.
+        BuildNpcs();
     }
 
-    void BuildGull()
+    float ReadGoalHeight()
     {
-        if (gullSprite == null) return;
-        var go = new GameObject("story-gull");
-        var sr = go.AddComponent<SpriteRenderer>();
-        sr.sprite = gullSprite;
-        sr.sortingOrder = 1;
-        go.transform.localScale = Vector3.one * gullScale;
+        var ui = FindAnyObjectByType<CrazyPanDogUIController>();
+        if (ui == null) return 800f;
+        var f = typeof(CrazyPanDogUIController).GetField("goalHeightMeters", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        return f != null ? (float)f.GetValue(ui) : 800f;
+    }
+
+    void FindUfo()
+    {
+        foreach (var go in gameObject.scene.GetRootGameObjects())
+            if (go.name == "Ufo") { _ufo = go; break; }
+    }
+
+    void BuildNpcs()
+    {
+        if (chapter == null) return;
+        float surfaceY = _surface != null ? _surface.bounds.max.y : 0f;
         float z = _body != null ? _body.position.z - 0.3f : -5.3f;
-        go.transform.position = new Vector3(0f, 0f, z);
-        _gull = go.AddComponent<StorySeagull>();
-        _gull.viewportAnchor = gullViewportAnchor;
-        _gull.SetDepth(z);
-        _gull.SetPresent(false, true);
+        foreach (var beat in chapter.beats)
+        {
+            var go = new GameObject("story-npc " + beat.npcName);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = beat.npcSprite != null ? beat.npcSprite : gullSprite;
+            sr.sortingOrder = 1;
+            go.transform.localScale = Vector3.one * beat.npcScale;
+            var npc = go.AddComponent<StoryNpc>();
+            npc.worldSpot = new Vector3(_column + beat.xOffset, surfaceY + beat.heightMeters, z);
+            npc.viewportAnchor = talkerViewportAnchor;
+            npc.face = _body;
+            npc.SnapToSpot();
+            _npcs.Add(npc);
+            _bubblePop.Add(0f);
+            _bubbleArmed.Add(true);
+        }
     }
 
     bool EnsureUi()
@@ -120,52 +180,66 @@ public class StoryModeController : MonoBehaviour
         if (uiDocument == null || uiDocument.rootVisualElement == null) return false;
         _root = uiDocument.rootVisualElement;
 
-        // Rename the title sticker so the scene announces itself.
         var sticker = _root.Q<Label>("tutorial-hint");
         if (sticker != null && !string.IsNullOrEmpty(titleStickerText)) sticker.text = titleStickerText;
 
-        BuildPanels();
+        BuildBubbles();
         BuildBox();
         return true;
     }
 
-    void BuildPanels()
+    // Story elements sit above the start screen but below every overlay
+    // (options, game over, end), so nothing of ours can cover a button.
+    int InsertIndex()
+    {
+        for (int i = 0; i < _root.childCount; i++)
+            if (_root[i].ClassListContains("overlay")) return i;
+        return _root.childCount;
+    }
+
+    static void Border(VisualElement e, float w, Color c, float radius)
+    {
+        e.style.borderTopWidth = e.style.borderBottomWidth = e.style.borderLeftWidth = e.style.borderRightWidth = w;
+        e.style.borderTopColor = e.style.borderBottomColor = e.style.borderLeftColor = e.style.borderRightColor = c;
+        e.style.borderTopLeftRadius = e.style.borderTopRightRadius = e.style.borderBottomLeftRadius = e.style.borderBottomRightRadius = radius;
+    }
+
+    void BuildBubbles()
     {
         if (chapter == null) return;
         foreach (var beat in chapter.beats)
         {
-            if (beat.kind != StoryBeatKind.Panel) continue;
-            var card = new VisualElement { pickingMode = PickingMode.Ignore };
-            card.style.position = Position.Absolute;
-            card.style.width = Length.Percent(58f);
-            card.style.backgroundColor = Color.white;
-            card.style.borderTopWidth = card.style.borderBottomWidth = card.style.borderLeftWidth = card.style.borderRightWidth = 3f;
-            card.style.borderTopColor = card.style.borderBottomColor = card.style.borderLeftColor = card.style.borderRightColor = Ink;
-            card.style.borderTopLeftRadius = card.style.borderTopRightRadius = card.style.borderBottomLeftRadius = card.style.borderBottomRightRadius = 6f;
-            card.style.paddingTop = 8f; card.style.paddingBottom = 9f; card.style.paddingLeft = 11f; card.style.paddingRight = 11f;
-            card.style.rotate = new Rotate(Angle.Degrees(beat.tiltDegrees));
-            card.style.translate = new Translate(Length.Percent(-50f), Length.Percent(-50f));
-            card.style.opacity = 0f;
+            var bubble = new VisualElement { pickingMode = PickingMode.Ignore };
+            bubble.style.position = Position.Absolute;
+            bubble.style.maxWidth = Length.Percent(48f);
+            bubble.style.backgroundColor = Cream;
+            Border(bubble, 2.5f, Ink, 12f);
+            bubble.style.paddingTop = 7f; bubble.style.paddingBottom = 8f; bubble.style.paddingLeft = 11f; bubble.style.paddingRight = 11f;
+            bubble.style.translate = new Translate(Length.Percent(-50f), Length.Percent(-100f));
+            bubble.style.transformOrigin = new TransformOrigin(Length.Percent(50f), Length.Percent(100f));
+            bubble.style.opacity = 0f;
 
-            var title = new Label(beat.title) { pickingMode = PickingMode.Ignore };
-            title.style.fontSize = 10f;
-            title.style.letterSpacing = 2f;
-            title.style.color = Ink;
-            title.style.unityFontStyleAndWeight = FontStyle.Bold;
-            title.style.marginBottom = 3f;
-            card.Add(title);
-
-            var text = new Label(beat.text) { pickingMode = PickingMode.Ignore };
+            var text = new Label(beat.bubbleText) { pickingMode = PickingMode.Ignore };
             text.style.fontSize = 13f;
             text.style.color = InkDark;
             text.style.unityFontStyleAndWeight = FontStyle.Bold;
             text.style.whiteSpace = WhiteSpace.Normal;
-            card.Add(text);
+            bubble.Add(text);
 
-            _root.Insert(InsertIndex(), card);
-            _panels.Add(card);
-            _panelBeats.Add(beat);
-            _panelPop.Add(0f);
+            // tail: a small rotated square hanging off the bottom-left
+            var tail = new VisualElement { pickingMode = PickingMode.Ignore };
+            tail.style.position = Position.Absolute;
+            tail.style.width = 14f; tail.style.height = 14f;
+            tail.style.left = 18f; tail.style.bottom = -9f;
+            tail.style.backgroundColor = Cream;
+            tail.style.borderBottomWidth = 2.5f; tail.style.borderRightWidth = 2.5f;
+            tail.style.borderBottomColor = Ink; tail.style.borderRightColor = Ink;
+            tail.style.rotate = new Rotate(Angle.Degrees(45f));
+            bubble.Add(tail);
+
+            _root.Insert(InsertIndex(), bubble);
+            _bubbles.Add(bubble);
+            _bubbleLabels.Add(text);
         }
     }
 
@@ -179,9 +253,7 @@ public class StoryModeController : MonoBehaviour
         _box.style.height = Length.Percent(23f);
         _box.style.flexDirection = FlexDirection.Row;
         _box.style.backgroundColor = new Color(0.15f, 0.086f, 0.22f, 0.93f);
-        _box.style.borderTopWidth = _box.style.borderBottomWidth = _box.style.borderLeftWidth = _box.style.borderRightWidth = 2f;
-        _box.style.borderTopColor = _box.style.borderBottomColor = _box.style.borderLeftColor = _box.style.borderRightColor = Cream;
-        _box.style.borderTopLeftRadius = _box.style.borderTopRightRadius = _box.style.borderBottomLeftRadius = _box.style.borderBottomRightRadius = 12f;
+        Border(_box, 2f, Cream, 12f);
         _box.style.paddingTop = _box.style.paddingBottom = 12f;
         _box.style.paddingLeft = _box.style.paddingRight = 12f;
         _box.style.opacity = 0f;
@@ -191,9 +263,7 @@ public class StoryModeController : MonoBehaviour
         _portrait.style.width = 84f; _portrait.style.height = 84f;
         _portrait.style.flexShrink = 0f;
         _portrait.style.marginRight = 12f;
-        _portrait.style.borderTopLeftRadius = _portrait.style.borderTopRightRadius = _portrait.style.borderBottomLeftRadius = _portrait.style.borderBottomRightRadius = 42f;
-        _portrait.style.borderTopWidth = _portrait.style.borderBottomWidth = _portrait.style.borderLeftWidth = _portrait.style.borderRightWidth = 3f;
-        _portrait.style.borderTopColor = _portrait.style.borderBottomColor = _portrait.style.borderLeftColor = _portrait.style.borderRightColor = Cream;
+        Border(_portrait, 3f, Cream, 42f);
         _portrait.style.backgroundColor = new Color(0.65f, 0.78f, 0.93f);
         _portrait.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
         _box.Add(_portrait);
@@ -220,12 +290,12 @@ public class StoryModeController : MonoBehaviour
         column.Add(_text);
 
         _cursor = new Label("swipe  →") { pickingMode = PickingMode.Ignore };
-        _cursor.style.letterSpacing = 1.5f;
-        _cursor.style.unityFontStyleAndWeight = FontStyle.Bold;
         _cursor.style.position = Position.Absolute;
         _cursor.style.right = 12f; _cursor.style.bottom = 8f;
         _cursor.style.fontSize = 11f;
-        _cursor.style.color = Cream;
+        _cursor.style.letterSpacing = 1.5f;
+        _cursor.style.unityFontStyleAndWeight = FontStyle.Bold;
+        _cursor.style.color = Orange;
         _box.Add(_cursor);
 
         _root.Insert(InsertIndex(), _box);
@@ -233,17 +303,16 @@ public class StoryModeController : MonoBehaviour
 
     // ── per frame ─────────────────────────────────────────────────────
 
+    bool Playing => CrazyPanDogUIController.GameStarted && !CrazyPanDogUIController.InputBlocked
+                    && player != null && !player.HasFallen;
+
     void Update()
     {
         if (!EnsureUi()) return;
 
-        bool playing = CrazyPanDogUIController.GameStarted && !CrazyPanDogUIController.InputBlocked
-                       && player != null && !player.HasFallen;
-
-        if (!playing)
+        if (!Playing)
         {
             if (_activeBeat >= 0) CloseDialogue(markDone: false);
-            // no fade-out under a game-over card: vanish at once
             _boxAlpha = 0f;
             _box.style.opacity = 0f;
             _box.style.display = DisplayStyle.None;
@@ -252,22 +321,20 @@ public class StoryModeController : MonoBehaviour
         }
 
         ReadTaps();
-        if (_activeBeat < 0) TryOpenNext();
+        if (_activeBeat < 0) UpdateEncounters();
         else StepDialogue();
+        UpdateUfoApproach();
     }
 
     void LateUpdate()
     {
         if (_root == null) return;
-        PlacePanels();
+        PlaceBubbles();
         FadeBox();
     }
 
-    // Tap = press shorter than tapMaxSeconds. Longer presses are spins and are
-    // left alone (PlayerController reads them itself).
-// Page turn while holding: swipe right with the held finger (or press B /
-    // right arrow). A short tap works too. Long presses are spins and are left
-    // alone (PlayerController reads them itself).
+    // ── input: swipe right while holding, B / right arrow, or a short tap ──
+
     void ReadTaps()
     {
         bool down = false, up = false, held = false, key = false;
@@ -301,18 +368,17 @@ public class StoryModeController : MonoBehaviour
         }
         if (_pressStart >= 0f && held && Time.unscaledTime - _pressStart > tapMaxSeconds) _pressWasHeld = true;
 
-        // swipe right while the finger stays down
         if (ptrHeld && _pressStart >= 0f)
         {
             float dx = pos.x - _swipeAnchor.x;
             float dy = pos.y - _swipeAnchor.y;
-            if (dx < 0f) _swipeAnchor = pos;                       // moving left re-arms from there
+            if (dx < 0f) _swipeAnchor = pos;
             else if (dx >= swipeFraction * Screen.width && Mathf.Abs(dy) < dx
                      && Time.unscaledTime - _lastSwipeTime > swipeCooldownSeconds)
             {
                 _lastSwipeTime = Time.unscaledTime;
                 _swipeAnchor = pos;
-                _pressWasHeld = true;                              // the release after a swipe is not a tap
+                _pressWasHeld = true;
                 OnTap();
             }
         }
@@ -340,25 +406,75 @@ public class StoryModeController : MonoBehaviour
         else CloseDialogue(markDone: true);
     }
 
-    void TryOpenNext()
+    // ── encounters ────────────────────────────────────────────────────
+
+    void UpdateEncounters()
     {
-        if (chapter == null || player == null) return;
-        if (openOnlyAirborne && player.IsOnTrampoline) return;
+        if (chapter == null) return;
         float h = player.HeightAbovePlaySurface;
         for (int i = 0; i < chapter.beats.Count; i++)
         {
             var b = chapter.beats[i];
-            if (b.kind != StoryBeatKind.Dialogue || b.done || b.lines.Count == 0) continue;
-            if (h >= b.heightMeters) { OpenDialogue(i); return; }
+            // re-arm the bubble once the dog has dropped well below again
+            if (!_bubbleArmed[i] && h < b.heightMeters - bubbleLeadMeters - 30f) { _bubbleArmed[i] = true; _bubblePop[i] = 0f; }
+
+            bool near = h >= b.heightMeters - bubbleLeadMeters;
+            if (near && _bubbleArmed[i])
+            {
+                string say = b.done ? b.repeatBubbleText : b.bubbleText;
+                if (!string.IsNullOrEmpty(say)) { _bubbleLabels[i].text = say; _bubblePop[i] = 0.0001f; }
+                _bubbleArmed[i] = false;
+            }
+
+            if (!b.done && b.lines.Count > 0 && h >= b.heightMeters - talkTriggerMeters && !player.IsOnTrampoline)
+            {
+                OpenDialogue(i);
+                return;
+            }
         }
     }
+
+    void PlaceBubbles()
+    {
+        var cam = Camera.main;
+        if (cam == null || _bubbles.Count == 0) return;
+        bool show = Playing && _activeBeat < 0;
+        float h = player != null ? player.HeightAbovePlaySurface : 0f;
+        for (int i = 0; i < _bubbles.Count; i++)
+        {
+            var bubble = _bubbles[i];
+            float pop = _bubblePop[i];
+            if (!show || pop <= 0f) { bubble.style.opacity = 0f; continue; }
+            if (pop < 1f) _bubblePop[i] = pop = Mathf.Min(1f, pop + Time.deltaTime / 0.35f);
+
+            var npc = _npcs[i];
+            float half = 0.9f;
+            var sr = npc.GetComponent<SpriteRenderer>();
+            if (sr != null) half = sr.bounds.extents.y;
+            Vector3 world = npc.transform.position + new Vector3(0f, half + 0.35f, 0f);
+            Vector3 sp = cam.WorldToScreenPoint(world);
+            if (sp.z <= 0f) { bubble.style.opacity = 0f; continue; }
+            Vector2 p = RuntimePanelUtils.ScreenToPanel(_root.panel, new Vector2(sp.x, Screen.height - sp.y));
+            float pw = _root.resolvedStyle.width;
+            p.x = Mathf.Clamp(p.x, pw * 0.27f, pw * 0.73f);   // keep the bubble on screen (it is up to 48 % wide)
+            bubble.style.left = p.x;
+            bubble.style.top = p.y;
+            float s = EaseOutBack(pop);
+            bubble.style.scale = new Scale(new Vector2(s, s));
+
+            float above = h - chapter.beats[i].heightMeters;
+            float fade = above > 0f ? 1f - Mathf.Clamp01(above / Mathf.Max(1f, bubbleFadeAboveMeters)) : 1f;
+            bubble.style.opacity = Mathf.Clamp01(pop) * fade;
+        }
+    }
+
+    // ── dialogue ──────────────────────────────────────────────────────
 
     void OpenDialogue(int index)
     {
         _activeBeat = index;
         _box.style.display = DisplayStyle.Flex;
-        var beat = chapter.beats[index];
-        if (_gull != null && beat.gullPresent) _gull.SetPresent(true);
+        _npcs[index].followCamera = true;
         ShowLine(0);
     }
 
@@ -367,11 +483,11 @@ public class StoryModeController : MonoBehaviour
         var beat = chapter.beats[_activeBeat];
         _line = i;
         var line = beat.lines[i];
-        _name.text = SpeakerName(line.speaker);
+        _name.text = line.speaker == StorySpeaker.Pandog ? "PANDOG" : line.speaker == StorySpeaker.Npc ? beat.npcName : "";
         _text.text = "";
         _typed = 0f;
         _typing = true;
-        ApplyPortrait(line.speaker);
+        ApplyPortrait(beat, line.speaker);
     }
 
     void StepDialogue()
@@ -385,16 +501,18 @@ public class StoryModeController : MonoBehaviour
             _text.text = line.text.Substring(0, n);
             if (n >= line.text.Length) _typing = false;
         }
-        // cursor blinks only when the line is fully shown
-        _cursor.style.opacity = _typing ? 0f : (Mathf.Sin(Time.time * 6f) > 0f ? 1f : 0.25f);
+        _cursor.style.opacity = _typing ? 0f : (Mathf.Sin(Time.time * 6f) > 0f ? 1f : 0.35f);
     }
 
     void CloseDialogue(bool markDone)
     {
-        if (_activeBeat >= 0 && markDone) chapter.beats[_activeBeat].done = true;
+        if (_activeBeat >= 0)
+        {
+            if (markDone) chapter.beats[_activeBeat].done = true;
+            _npcs[_activeBeat].followCamera = false;
+        }
         _activeBeat = -1;
         _typing = false;
-        if (_gull != null) _gull.SetPresent(false);
     }
 
     void FadeBox()
@@ -406,80 +524,222 @@ public class StoryModeController : MonoBehaviour
         if (_boxAlpha <= 0.001f && _activeBeat < 0) _box.style.display = DisplayStyle.None;
     }
 
-    string SpeakerName(StorySpeaker s)
+    void ApplyPortrait(StoryBeat beat, StorySpeaker s)
     {
-        switch (s)
-        {
-            case StorySpeaker.Pandog: return "PANDOG";
-            case StorySpeaker.Gull: return "GULL";
-            default: return "";
-        }
-    }
-
-    void ApplyPortrait(StorySpeaker s)
-    {
-        Sprite sp = s == StorySpeaker.Pandog ? dogPortrait : s == StorySpeaker.Gull ? gullSprite : null;
-        if (sp == null)
-        {
-            _portrait.style.display = DisplayStyle.None;
-            return;
-        }
+        Sprite sp = s == StorySpeaker.Pandog ? dogPortrait : s == StorySpeaker.Npc ? (beat.npcSprite != null ? beat.npcSprite : gullSprite) : null;
+        if (sp == null) { _portrait.style.display = DisplayStyle.None; return; }
         _portrait.style.display = DisplayStyle.Flex;
         _portrait.style.backgroundImage = new StyleBackground(sp);
         _portrait.style.backgroundColor = s == StorySpeaker.Pandog ? new Color(0.91f, 0.45f, 0.23f) : new Color(0.65f, 0.78f, 0.93f);
-        // the dog sprite is tall: show the head
         float fy = s == StorySpeaker.Pandog ? dogPortraitFocusY : 0.5f;
         _portrait.style.backgroundPositionY = new BackgroundPosition(BackgroundPositionKeyword.Top, Length.Percent(fy * 100f));
         _portrait.style.backgroundPositionX = new BackgroundPosition(BackgroundPositionKeyword.Center);
     }
 
-    // Panels hang at their altitude in the dog's column, nudged by xOffset.
-// Panels are pinned to the world: a fixed column above the pan, at their
-    // altitude. They do not follow the dog. Each one pops in (scale, ease-out
-    // back) when the dog gets close from below, stands still, and fades once
-    // the dog has climbed past it.
-    void PlacePanels()
+    // ── UFO ending ────────────────────────────────────────────────────
+
+    void UpdateUfoApproach()
     {
-        if (_panels.Count == 0) return;
+        if (_ufo == null || _ufoPlaced || player == null || _surface == null) return;
+        if (player.HeightAbovePlaySurface < _goal - ufoLeadMeters) return;
         var cam = Camera.main;
-        if (cam == null || _surface == null || player == null) return;
-        bool show = CrazyPanDogUIController.GameStarted && !CrazyPanDogUIController.InputBlocked
-                    && !player.HasFallen && _activeBeat < 0;   // never under a conversation or a game-over card
+        if (cam == null) return;
         float surfaceY = _surface.bounds.max.y;
-        float dogH = player.HeightAbovePlaySurface;
-        float z = _body != null ? _body.position.z : -5f;
-        for (int i = 0; i < _panels.Count; i++)
-        {
-            var beat = _panelBeats[i];
-            var card = _panels[i];
-
-            // pop state
-            bool near = dogH >= beat.heightMeters - panelPopLeadMeters;
-            if (near && show && _panelPop[i] < 1f)
-                _panelPop[i] = Mathf.Min(1f, _panelPop[i] + Time.deltaTime / Mathf.Max(0.05f, panelPopSeconds));
-            float pop = _panelPop[i];
-            if (!show || pop <= 0f)
-            {
-                card.style.opacity = 0f;
-                continue;
-            }
-
-            Vector3 world = new Vector3(_panelX + beat.xOffset, surfaceY + beat.heightMeters, z);
-            Vector3 sp = cam.WorldToScreenPoint(world);
-            bool onScreen = sp.z > 0f && sp.x > -Screen.width && sp.x < 2 * Screen.width && sp.y > -Screen.height && sp.y < 2 * Screen.height;
-            if (!onScreen) { card.style.opacity = 0f; continue; }
-
-            Vector2 p = RuntimePanelUtils.ScreenToPanel(_root.panel, new Vector2(sp.x, Screen.height - sp.y));
-            card.style.left = p.x;
-            card.style.top = p.y;
-            float s = EaseOutBack(pop);
-            card.style.scale = new Scale(new Vector2(s, s));
-
-            float above = dogH - beat.heightMeters;
-            float fade = above > 0f ? 1f - Mathf.Clamp01(above / Mathf.Max(1f, panelFadeAboveMeters)) : 1f;
-            card.style.opacity = Mathf.Clamp01(pop) * fade;
-        }
+        var sr = _ufo.GetComponent<SpriteRenderer>();
+        float viewWidth = cam.orthographicSize * 2f * cam.aspect;
+        float unit = sr != null && sr.sprite != null ? sr.sprite.bounds.size.x : 22f;
+        float scale = ufoViewWidthFraction * viewWidth / Mathf.Max(0.01f, unit);
+        float z = _body != null ? _body.position.z - 1.5f : -6.5f;
+        _ufo.transform.localScale = Vector3.one * scale;
+        _ufo.transform.position = new Vector3(_column, surfaceY + _goal + ufoAboveGoalMeters, z);
+        _ufo.SetActive(true);
+        _ufoPlaced = true;
     }
+
+    bool Gate() => _challengeDone;
+
+    void OnGameWon()
+    {
+        if (_challengeRunning || _challengeDone) return;
+        _challengeRunning = true;
+        CrazyPanDogUIController.EndFlowGate = Gate;
+        if (_activeBeat >= 0) CloseDialogue(markDone: false);
+        // hold the dog still under the UFO while the player traces
+        if (player != null)
+        {
+            var rb = player.GetComponent<Rigidbody2D>();
+            if (rb != null) { rb.linearVelocity = Vector2.zero; rb.angularVelocity = 0f; rb.bodyType = RigidbodyType2D.Kinematic; }
+        }
+        StartCoroutine(TraceChallenge());
+    }
+
+    // Challenger-style slam (letterbox, streaks, silhouette, shockwave,
+    // headline) and then the outline to trace. Real time throughout.
+    IEnumerator TraceChallenge()
+    {
+        if (!EnsureUi()) { _challengeDone = true; yield break; }
+        var root = _root;
+        var layer = new VisualElement { pickingMode = PickingMode.Ignore };
+        layer.style.position = Position.Absolute;
+        layer.style.left = layer.style.right = layer.style.top = layer.style.bottom = 0f;
+        layer.style.overflow = Overflow.Hidden;
+        root.Add(layer);   // on top of everything, the win flow has hidden the HUD
+        var hidden = new List<VisualElement>();
+        for (int i = 0; i < root.childCount; i++)
+            if (root[i].name == "combo-panel" && root[i].resolvedStyle.display != DisplayStyle.None) { root[i].style.display = DisplayStyle.None; hidden.Add(root[i]); }
+
+        float W = root.resolvedStyle.width, H = root.resolvedStyle.height;
+
+        var barTop = new VisualElement { pickingMode = PickingMode.Ignore };
+        var barBot = new VisualElement { pickingMode = PickingMode.Ignore };
+        foreach (var bar in new[] { barTop, barBot })
+        {
+            bar.style.position = Position.Absolute; bar.style.left = bar.style.right = 0f;
+            bar.style.height = Length.Percent(14f);
+            bar.style.backgroundColor = new Color(0.04f, 0.03f, 0.06f);
+            layer.Add(bar);
+        }
+        barTop.style.top = 0f; barBot.style.bottom = 0f;
+        barTop.style.translate = new Translate(0f, Length.Percent(-100f));
+        barBot.style.translate = new Translate(0f, Length.Percent(100f));
+
+        var streaks = new List<VisualElement>();
+        for (int i = 0; i < 5; i++)
+        {
+            var s = new VisualElement { pickingMode = PickingMode.Ignore };
+            s.style.position = Position.Absolute;
+            s.style.width = Length.Percent(34f); s.style.height = 7f;
+            s.style.top = Length.Percent(18f + i * 14f);
+            s.style.left = Length.Percent(-40f);
+            s.style.backgroundColor = new Color(1f, 1f, 1f, 0.9f);
+            Border(s, 0f, Color.clear, 4f);
+            s.style.opacity = 0f;
+            layer.Add(s); streaks.Add(s);
+        }
+
+        var sil = new VisualElement { pickingMode = PickingMode.Ignore };
+        sil.style.position = Position.Absolute;
+        sil.style.left = Length.Percent(50f); sil.style.top = Length.Percent(40f);
+        sil.style.width = Length.Percent(60f); sil.style.height = Length.Percent(20f);
+        sil.style.translate = new Translate(Length.Percent(-50f), Length.Percent(-50f));
+        sil.style.scale = new Scale(Vector2.zero);
+        if (_ufo != null && _ufo.GetComponent<SpriteRenderer>() != null && _ufo.GetComponent<SpriteRenderer>().sprite != null)
+        {
+            sil.style.backgroundImage = new StyleBackground(_ufo.GetComponent<SpriteRenderer>().sprite);
+            sil.style.unityBackgroundImageTintColor = Color.black;
+            sil.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+        }
+        else { sil.style.backgroundColor = Color.black; Border(sil, 0f, Color.clear, 200f); }
+        layer.Add(sil);
+
+        var shock = new VisualElement { pickingMode = PickingMode.Ignore };
+        shock.style.position = Position.Absolute;
+        shock.style.left = Length.Percent(50f); shock.style.top = Length.Percent(40f);
+        shock.style.width = 150f; shock.style.height = 150f;
+        shock.style.translate = new Translate(Length.Percent(-50f), Length.Percent(-50f));
+        Border(shock, 6f, Color.white, 999f);
+        shock.style.opacity = 0f;
+        layer.Add(shock);
+
+        var head = new Label("TRACE THE UFO!") { pickingMode = PickingMode.Ignore };
+        head.style.position = Position.Absolute;
+        head.style.left = 0f; head.style.right = 0f; head.style.top = Length.Percent(20f);
+        head.style.unityTextAlign = TextAnchor.MiddleCenter;
+        head.style.fontSize = 34f;
+        head.style.letterSpacing = 2f;
+        head.style.unityFontStyleAndWeight = FontStyle.Bold;
+        head.style.color = Color.white;
+        head.style.textShadow = new TextShadow { offset = new Vector2(3f, 3f), blurRadius = 0f, color = Ink };
+        head.style.rotate = new Rotate(Angle.Degrees(-3f));
+        head.style.scale = new Scale(Vector2.zero);
+        layer.Add(head);
+
+        // 1. bars in
+        yield return Tween(0.25f, u => { float k = EaseOutCubic(u); barTop.style.translate = new Translate(0f, Length.Percent(-100f + 100f * k)); barBot.style.translate = new Translate(0f, Length.Percent(100f - 100f * k)); });
+        // 2. streaks whip across
+        yield return Tween(0.45f, u => { for (int i = 0; i < streaks.Count; i++) { float k = Mathf.Clamp01((u - i * 0.06f) / 0.6f); streaks[i].style.left = Length.Percent(-40f + 150f * k); streaks[i].style.opacity = k > 0f && k < 1f ? 1f : 0f; } });
+        // 3. silhouette slams in with the shockwave and the headline
+        yield return Tween(0.22f, u => { float k = EaseOutBack(u); sil.style.scale = new Scale(new Vector2(k, k)); shock.style.opacity = 1f - u; float sk = 0.2f + 1.8f * u; shock.style.scale = new Scale(new Vector2(sk, sk)); });
+        yield return Tween(0.18f, u => { float k = EaseOutBack(u); head.style.scale = new Scale(new Vector2(k, k)); });
+        yield return new WaitForSecondsRealtime(0.8f);
+        // 4. silhouette out, headline up to make room
+        yield return Tween(0.2f, u => { float k = 1f - u; sil.style.scale = new Scale(new Vector2(k, k)); head.style.top = Length.Percent(20f - 8f * u); });
+
+        // 5. the outline to trace
+        var trace = new TraceView();
+        trace.pickingMode = PickingMode.Ignore;
+        trace.style.position = Position.Absolute;
+        trace.style.left = trace.style.right = trace.style.top = trace.style.bottom = 0f;
+        trace.Build(W, H);
+        layer.Add(trace);
+
+        var pct = new Label("0%") { pickingMode = PickingMode.Ignore };
+        pct.style.position = Position.Absolute;
+        pct.style.right = Length.Percent(8f); pct.style.top = Length.Percent(24f);
+        pct.style.fontSize = 24f; pct.style.unityFontStyleAndWeight = FontStyle.Bold;
+        pct.style.color = Cyan;
+        layer.Add(pct);
+
+        var hint = new Label("hold and follow the line") { pickingMode = PickingMode.Ignore };
+        hint.style.position = Position.Absolute;
+        hint.style.left = 0f; hint.style.right = 0f; hint.style.top = Length.Percent(60f);
+        hint.style.unityTextAlign = TextAnchor.MiddleCenter;
+        hint.style.fontSize = 13f; hint.style.letterSpacing = 1.5f; hint.style.unityFontStyleAndWeight = FontStyle.Bold;
+        hint.style.color = Cream;
+        layer.Add(hint);
+
+        float radius = traceRadiusFraction * W;
+        float kbProgress = 0f;
+        while (trace.Progress < 1f)
+        {
+            var ptr = Pointer.current;
+            if (ptr != null && ptr.press.isPressed)
+            {
+                Vector2 sp = ptr.position.ReadValue();
+                Vector2 p = RuntimePanelUtils.ScreenToPanel(root.panel, new Vector2(sp.x, Screen.height - sp.y));
+                trace.Feed(p, radius);
+            }
+            var kb = Keyboard.current;
+            if (kb != null && (kb.spaceKey.isPressed || kb.enterKey.isPressed))
+            {
+                kbProgress += Time.unscaledDeltaTime / Mathf.Max(0.3f, keyboardTraceSeconds);
+                trace.SetProgressAtLeast(kbProgress);
+            }
+            trace.Pulse = Time.unscaledTime;
+            trace.MarkDirtyRepaint();
+            pct.text = Mathf.RoundToInt(trace.Progress * 100f) + "%";
+            yield return null;
+        }
+
+        // 6. done: white flash, shockwave, headline swap
+        trace.Flash = 1f; trace.MarkDirtyRepaint();
+        head.text = "BEAM ME UP!";
+        hint.style.opacity = 0f;
+        pct.style.opacity = 0f;
+        shock.style.top = Length.Percent(42f);
+        yield return Tween(0.35f, u => { trace.Flash = 1f - u; trace.MarkDirtyRepaint(); shock.style.opacity = 1f - u; float sk = 0.3f + 2.4f * u; shock.style.scale = new Scale(new Vector2(sk, sk)); });
+        yield return new WaitForSecondsRealtime(0.4f);
+        yield return Tween(0.25f, u => { trace.style.opacity = 1f - u; head.style.opacity = 1f - u; barTop.style.translate = new Translate(0f, Length.Percent(-100f * u)); barBot.style.translate = new Translate(0f, Length.Percent(100f * u)); });
+        layer.RemoveFromHierarchy();
+        foreach (var e in hidden) e.style.display = DisplayStyle.Flex;
+
+        _challengeDone = true;
+        _challengeRunning = false;
+    }
+
+    static IEnumerator Tween(float seconds, System.Action<float> step)
+    {
+        float t = 0f;
+        while (t < seconds)
+        {
+            t += Time.unscaledDeltaTime;
+            step(Mathf.Clamp01(t / seconds));
+            yield return null;
+        }
+        step(1f);
+    }
+
+    static float EaseOutCubic(float x) { x = Mathf.Clamp01(x); return 1f - Mathf.Pow(1f - x, 3f); }
 
     static float EaseOutBack(float x)
     {
@@ -488,13 +748,101 @@ public class StoryModeController : MonoBehaviour
         return 1f + c3 * Mathf.Pow(x - 1f, 3f) + c1 * Mathf.Pow(x - 1f, 2f);
     }
 
-
-// Story elements sit above the start screen but below every overlay
-    // (options, game over, end), so a card can never cover the TRY AGAIN button.
-    int InsertIndex()
+    /// <summary>
+    /// Draws the UFO outline (dome + saucer) with Painter2D: a dashed guide,
+    /// the traced part lit in cyan, a pulsing ring at the start point.
+    /// Feed() advances the trace when the finger is near the next points.
+    /// </summary>
+    class TraceView : VisualElement
     {
-        for (int i = 0; i < _root.childCount; i++)
-            if (_root[i].ClassListContains("overlay")) return i;
-        return _root.childCount;
+        readonly List<Vector2> _pts = new List<Vector2>();
+        int _reached;            // number of points reached in order
+        public float Pulse;
+        public float Flash;
+
+        public float Progress => _pts.Count <= 1 ? 1f : (float)_reached / (_pts.Count - 1);
+
+        public TraceView() { generateVisualContent += Draw; }
+
+        public void Build(float w, float h)
+        {
+            _pts.Clear();
+            float cx = w * 0.5f, cy = h * 0.42f;
+            float unit = w * 0.70f;          // outline width
+            float r = unit * 0.25f;          // dome radius
+            float rx = unit * 0.5f, ry = unit * 0.11f, sy = cy + unit * 0.09f;
+            // dome: left base over the top to the right base
+            for (int i = 0; i <= 16; i++)
+            {
+                float a = Mathf.Deg2Rad * Mathf.Lerp(180f, 360f, i / 16f);
+                _pts.Add(new Vector2(cx + Mathf.Cos(a) * r, cy + Mathf.Sin(a) * r));
+            }
+            // saucer: from the right base round the bottom back to the left base
+            for (int i = 1; i <= 30; i++)
+            {
+                float a = Mathf.Deg2Rad * Mathf.Lerp(-60f, 240f, i / 30f);
+                _pts.Add(new Vector2(cx + Mathf.Cos(a) * rx, sy + Mathf.Sin(a) * ry));
+            }
+            _reached = 0;
+        }
+
+        public void Feed(Vector2 p, float radius)
+        {
+            // the finger may be a little ahead: accept up to 3 points forward
+            for (int k = 3; k >= 1; k--)
+            {
+                int idx = _reached + k;
+                if (idx < _pts.Count && (_pts[idx] - p).magnitude <= radius) { _reached = idx; return; }
+            }
+            if (_reached == 0 && (_pts[0] - p).magnitude <= radius * 1.4f) _reached = 1;
+        }
+
+        public void SetProgressAtLeast(float f)
+        {
+            int n = Mathf.RoundToInt(Mathf.Clamp01(f) * (_pts.Count - 1));
+            if (n > _reached) _reached = n;
+        }
+
+        void Draw(MeshGenerationContext ctx)
+        {
+            if (_pts.Count < 2) return;
+            var p = ctx.painter2D;
+            p.lineCap = LineCap.Round;
+            p.lineJoin = LineJoin.Round;
+
+            // dashed guide
+            p.strokeColor = new Color(1f, 0.965f, 0.882f, 0.8f);
+            p.lineWidth = 3f;
+            for (int i = 0; i + 1 < _pts.Count; i += 2)
+            {
+                p.BeginPath(); p.MoveTo(_pts[i]); p.LineTo(_pts[i + 1]); p.Stroke();
+            }
+
+            // lit part
+            if (_reached > 0)
+            {
+                p.strokeColor = Color.Lerp(Cyan, Color.white, Flash);
+                p.lineWidth = 6f + 6f * Flash;
+                p.BeginPath(); p.MoveTo(_pts[0]);
+                for (int i = 1; i <= _reached; i++) p.LineTo(_pts[i]);
+                p.Stroke();
+            }
+
+            // start ring
+            if (_reached == 0)
+            {
+                float k = 0.5f + 0.5f * Mathf.Sin(Pulse * 5f);
+                p.strokeColor = new Color(1f, 1f, 1f, 0.6f + 0.4f * k);
+                p.lineWidth = 3f;
+                p.BeginPath(); p.Arc(_pts[0], 16f + 6f * k, 0f, 360f); p.Stroke();
+            }
+            else if (_reached < _pts.Count - 1)
+            {
+                // marker at the next point
+                p.strokeColor = new Color(1f, 1f, 1f, 0.9f);
+                p.lineWidth = 3f;
+                p.BeginPath(); p.Arc(_pts[Mathf.Min(_pts.Count - 1, _reached + 1)], 10f, 0f, 360f); p.Stroke();
+            }
+        }
     }
 }
