@@ -48,6 +48,15 @@ public class StoryModeController : MonoBehaviour
     Label _name, _text;
     readonly List<VisualElement> _panels = new List<VisualElement>();
     readonly List<StoryBeat> _panelBeats = new List<StoryBeat>();
+    readonly List<float> _panelPop = new List<float>();      // 0 = not yet popped in, 1 = standing
+    float _panelX;                                          // fixed world column for the panels (the pan's centre)
+
+    [Header("Panels")]
+    [Tooltip("A panel pops in once the dog is this many metres below it, then stands still.")]
+    [SerializeField] float panelPopLeadMeters = 70f;
+    [Tooltip("A panel fades out once the dog is this many metres above it.")]
+    [SerializeField] float panelFadeAboveMeters = 50f;
+    [SerializeField] float panelPopSeconds = 0.45f;
 
     StorySeagull _gull;
     Collider2D _surface;
@@ -73,6 +82,7 @@ public class StoryModeController : MonoBehaviour
         }
         var bounce = FindAnyObjectByType<bounce>();
         if (bounce != null) _surface = bounce.GetComponent<Collider2D>();
+        _panelX = _surface != null ? _surface.bounds.center.x : 0f;
         if (player != null) _body = player.transform;
         if (chapter != null) foreach (var b in chapter.beats) b.done = false;
     }
@@ -150,6 +160,7 @@ public class StoryModeController : MonoBehaviour
             _root.Insert(InsertIndex(), card);
             _panels.Add(card);
             _panelBeats.Add(beat);
+            _panelPop.Add(0f);
         }
     }
 
@@ -384,34 +395,58 @@ public class StoryModeController : MonoBehaviour
     }
 
     // Panels hang at their altitude in the dog's column, nudged by xOffset.
+// Panels are pinned to the world: a fixed column above the pan, at their
+    // altitude. They do not follow the dog. Each one pops in (scale, ease-out
+    // back) when the dog gets close from below, stands still, and fades once
+    // the dog has climbed past it.
     void PlacePanels()
     {
         if (_panels.Count == 0) return;
         var cam = Camera.main;
-        if (cam == null || _surface == null || _body == null) return;
+        if (cam == null || _surface == null || player == null) return;
         bool show = CrazyPanDogUIController.GameStarted && !CrazyPanDogUIController.InputBlocked
-                    && player != null && !player.HasFallen && _activeBeat < 0;   // never under a conversation or a game-over card
+                    && !player.HasFallen && _activeBeat < 0;   // never under a conversation or a game-over card
         float surfaceY = _surface.bounds.max.y;
-        float dogY = _body.position.y;
+        float dogH = player.HeightAbovePlaySurface;
+        float z = _body != null ? _body.position.z : -5f;
         for (int i = 0; i < _panels.Count; i++)
         {
             var beat = _panelBeats[i];
-            float y = surfaceY + beat.heightMeters;
-            Vector3 world = new Vector3(_body.position.x + beat.xOffset, y, _body.position.z);
-            Vector3 sp = cam.WorldToScreenPoint(world);
-            bool onScreen = sp.z > 0f && sp.x > -Screen.width && sp.x < 2 * Screen.width && sp.y > -Screen.height && sp.y < 2 * Screen.height;
-            if (!show || !onScreen)
+            var card = _panels[i];
+
+            // pop state
+            bool near = dogH >= beat.heightMeters - panelPopLeadMeters;
+            if (near && show && _panelPop[i] < 1f)
+                _panelPop[i] = Mathf.Min(1f, _panelPop[i] + Time.deltaTime / Mathf.Max(0.05f, panelPopSeconds));
+            float pop = _panelPop[i];
+            if (!show || pop <= 0f)
             {
-                _panels[i].style.opacity = 0f;
+                card.style.opacity = 0f;
                 continue;
             }
+
+            Vector3 world = new Vector3(_panelX + beat.xOffset, surfaceY + beat.heightMeters, z);
+            Vector3 sp = cam.WorldToScreenPoint(world);
+            bool onScreen = sp.z > 0f && sp.x > -Screen.width && sp.x < 2 * Screen.width && sp.y > -Screen.height && sp.y < 2 * Screen.height;
+            if (!onScreen) { card.style.opacity = 0f; continue; }
+
             Vector2 p = RuntimePanelUtils.ScreenToPanel(_root.panel, new Vector2(sp.x, Screen.height - sp.y));
-            _panels[i].style.left = p.x;
-            _panels[i].style.top = p.y;
-            // full when the dog is near, faint when far
-            float d = Mathf.Abs(dogY - y);
-            _panels[i].style.opacity = Mathf.Lerp(1f, 0.3f, Mathf.InverseLerp(20f, 60f, d));
+            card.style.left = p.x;
+            card.style.top = p.y;
+            float s = EaseOutBack(pop);
+            card.style.scale = new Scale(new Vector2(s, s));
+
+            float above = dogH - beat.heightMeters;
+            float fade = above > 0f ? 1f - Mathf.Clamp01(above / Mathf.Max(1f, panelFadeAboveMeters)) : 1f;
+            card.style.opacity = Mathf.Clamp01(pop) * fade;
         }
+    }
+
+    static float EaseOutBack(float x)
+    {
+        const float c1 = 1.70158f, c3 = c1 + 1f;
+        x = Mathf.Clamp01(x);
+        return 1f + c3 * Mathf.Pow(x - 1f, 3f) + c1 * Mathf.Pow(x - 1f, 2f);
     }
 
 
