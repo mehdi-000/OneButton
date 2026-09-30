@@ -38,6 +38,12 @@ public class StoryModeController : MonoBehaviour
     [SerializeField] float talkTriggerMeters = 12f;
     [Tooltip("The bubble fades once the dog is this far above the character.")]
     [SerializeField] float bubbleFadeAboveMeters = 40f;
+    [Tooltip("A character is only shown while the dog is within this many metres below it...")]
+    [SerializeField] float npcShowBelowMeters = 150f;
+    [Tooltip("...or this many metres above it. The zoomed-out view spans hundreds of metres, and without this every character of the chapter stood in the frame at once.")]
+    [SerializeField] float npcShowAboveMeters = 80f;
+    [Tooltip("Where the characters wait across the view, as the distance from the nearer screen edge (viewport fraction). The beat's xOffset only picks the side.")]
+    [SerializeField, Range(0.05f, 0.4f)] float npcEdgeInset = 0.14f;
 
     [Header("Reading")]
     [Tooltip("Turn the page by swiping right with the held finger: this fraction of the screen width, mostly horizontal. B or the right arrow do the same on a keyboard.")]
@@ -173,6 +179,8 @@ public class StoryModeController : MonoBehaviour
             var npc = go.AddComponent<StoryNpc>();
             npc.worldSpot = new Vector3(_column + beat.xOffset, surfaceY + beat.heightMeters, z);
             npc.viewportAnchor = talkerViewportAnchor;
+            npc.edgeViewportX = beat.xOffset < 0f ? npcEdgeInset : 1f - npcEdgeInset;
+            npc.visible = false;
             npc.face = _body;
             npc.SnapToSpot();
             _npcs.Add(npc);
@@ -317,6 +325,7 @@ public class StoryModeController : MonoBehaviour
 
         if (!Playing)
         {
+            foreach (var n in _npcs) if (n != null) n.visible = false;
             if (_activeBeat >= 0) CloseDialogue(markDone: false);
             _boxAlpha = 0f;
             _box.style.opacity = 0f;
@@ -326,6 +335,7 @@ public class StoryModeController : MonoBehaviour
         }
 
         ReadTaps();
+        UpdateNpcVisibility();
         if (_activeBeat < 0) UpdateEncounters();
         else StepDialogue();
         UpdateUfoApproach();
@@ -407,6 +417,17 @@ public class StoryModeController : MonoBehaviour
                 OpenDialogue(i);
                 return;
             }
+        }
+    }
+
+    void UpdateNpcVisibility()
+    {
+        if (chapter == null || _npcs.Count < chapter.beats.Count) return;
+        float h = player.HeightAbovePlaySurface;
+        for (int i = 0; i < chapter.beats.Count; i++)
+        {
+            float d = h - chapter.beats[i].heightMeters;
+            _npcs[i].visible = i == _activeBeat || (d >= -npcShowBelowMeters && d <= npcShowAboveMeters);
         }
     }
 

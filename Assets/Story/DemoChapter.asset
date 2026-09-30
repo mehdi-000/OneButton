@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: DemoChapter
   m_EditorClassIdentifier: Assembly-CSharp::StoryChapter
   beats:
-  - heightMeters: 60
+  - heightMeters: 200
     npcName: GULL
     npcSprite: {fileID: 0}
     npcScale: 0.09
@@ -31,19 +31,11 @@ MonoBehaviour:
       text: I only land on my butt. Professionally.
     - speaker: 2
       text: "\u2026That is the strangest thing I have heard at this altitude."
-  - heightMeters: 180
+  - heightMeters: 600
     npcName: GULL
     npcSprite: {fileID: 0}
     npcScale: 0.09
     xOffset: -3.4
-    bubbleText: Up here the pan is just a rumour.
-    repeatBubbleText: 
-    lines: []
-  - heightMeters: 320
-    npcName: GULL
-    npcSprite: {fileID: 0}
-    npcScale: 0.09
-    xOffset: 3.4
     bubbleText: Wait. Why do you keep going up?
     repeatBubbleText: The UFO thing. Right.
     lines:
@@ -55,15 +47,7 @@ MonoBehaviour:
       text: Dogs do not get feelings about UFOs.
     - speaker: 1
       text: This one does.
-  - heightMeters: 500
-    npcName: GULL
-    npcSprite: {fileID: 0}
-    npcScale: 0.09
-    xOffset: -3.2
-    bubbleText: Thin air. Breathe through the nose.
-    repeatBubbleText: 
-    lines: []
-  - heightMeters: 660
+  - heightMeters: 1100
     npcName: GULL
     npcSprite: {fileID: 0}
     npcScale: 0.09

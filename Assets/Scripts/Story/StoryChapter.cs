@@ -40,7 +40,7 @@ public class StoryBeat
     [Tooltip("Sprite of the character. Empty = the gull.")]
     public Sprite npcSprite;
     public float npcScale = 0.09f;
-    [Tooltip("Side offset from the dog's column, world units. Negative = left.")]
+    [Tooltip("Which side of the view the character waits on: negative = left edge, otherwise right edge.")]
     public float xOffset = 3f;
 
     [Header("Speech bubble")]

@@ -15,6 +15,29 @@ public static class StoryBuild
     public const string BundleId = "com.Strong-Maybe.Crazy-PanDog-Story";
     public const string Scene = "Assets/Scenes/StoryMode.unity";
 
+    public static string BuildWebGL(string outDir)
+    {
+        string prevProduct = PlayerSettings.productName;
+        try
+        {
+            PlayerSettings.productName = ProductName;
+            var options = new BuildPlayerOptions
+            {
+                scenes = new[] { Scene },
+                locationPathName = outDir,
+                target = BuildTarget.WebGL,
+                options = BuildOptions.None,
+            };
+            var report = BuildPipeline.BuildPlayer(options);
+            return report.summary.result + " errors=" + report.summary.totalErrors + " size=" + report.summary.totalSize + " -> " + report.summary.outputPath;
+        }
+        finally
+        {
+            PlayerSettings.productName = prevProduct;
+            AssetDatabase.SaveAssets();
+        }
+    }
+
     public static string BuildIOS(string outDir)
     {
         var target = NamedBuildTarget.iOS;

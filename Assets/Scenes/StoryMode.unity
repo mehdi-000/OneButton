@@ -2211,9 +2211,11 @@ MonoBehaviour:
   bubbleLeadMeters: 60
   talkTriggerMeters: 12
   bubbleFadeAboveMeters: 40
+  npcShowBelowMeters: 150
+  npcShowAboveMeters: 80
+  npcEdgeInset: 0.14
   swipeFraction: 0.12
   swipeCooldownSeconds: 0.35
-  tapMaxSeconds: 0.25
   charsPerSecond: 42
   ufoLeadMeters: 90
   ufoAboveGoalMeters: 30
@@ -2622,7 +2624,7 @@ MonoBehaviour:
   gameOverRankRevealSeconds: 0.35
   gameOverShowDelaySeconds: 1
   useFiniteEndMode: 1
-  goalHeightMeters: 800
+  goalHeightMeters: 1500
   endOverlayFadeSeconds: 0.6
   endUfoBoardDelaySeconds: 0.4
   endUfoBoardSeconds: 6
