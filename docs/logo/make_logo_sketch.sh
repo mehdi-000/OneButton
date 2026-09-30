@@ -33,11 +33,11 @@ magick -size 1900x1150 xc:$PAPER \
   w_dog.png -geometry +780+220 -composite \
   -fill none -stroke $DARK -strokewidth 8 -draw "stroke-linecap round arc 700,460 1130,940 160,215" -draw "stroke-linecap round arc 790,190 1250,670 295,345" \
   -font "$HAND" -pointsize 34 -stroke none -fill $PEN \
-  -annotate +700+150 "1  CRAZY klein + schräg drüber" \
-  -annotate +1300+330 "2  Der Hund gehört ins Logo:" -annotate +1345+370 "springt aus der Pfanne raus" \
-  -annotate +40+1020 "3  Pfanne = das O in DOG," -annotate +85+1060 "Stiel hängt nach unten" \
-  -annotate +1300+690 "4  PAN + DOG groß," -annotate +1345+730 "Buchstaben leicht verdreht," -annotate +1345+770 "als würden sie hüpfen" \
-  -fill $BLUE -annotate +1300+900 "5  dicke helle Kontur + harter" -annotate +1345+940 "Schatten um alles (Sticker)," -annotate +1345+980 "damit es auf hellem und" -annotate +1345+1020 "dunklem Grund steht" \
+  -annotate +700+150 "1  CRAZY klein, schräg drüber" \
+  -annotate +1300+340 "2  Pandog springt aus der Pfanne" \
+  -annotate +40+1030 "3  Pfanne = O in DOG" \
+  -annotate +1300+700 "4  PAN DOG leicht verdreht" \
+  -fill $BLUE -annotate +1300+900 "5  Um alles: dicke helle Kontur" -annotate +1345+940 "+ starker Schatten" \
   -stroke $PEN -strokewidth 4 -draw "line 690,140 610,160" -draw "line 1290,330 1160,380" -draw "line 290,990 390,880" -draw "line 1290,690 885,755" \
   -font "$HAND" -pointsize 46 -stroke none -fill $DARK -annotate +40+70 "Logo – Richtungsskizze" \
   logo_richtung.png
