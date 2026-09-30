@@ -1263,7 +1263,10 @@ public class CrazyPanDogUIController : MonoBehaviour
         else
         {
             HideElement(_gameOverTimeRow);
-            PopulateLeaderboard(_gameOverLeaderboardList, playerName, rank, aboveCount: 2, belowCount: 2);
+            // On a squat screen (iPad) five rows push the card past the
+            // screen's height and its rows start to overlap; three still fit.
+            int around = (float)Screen.height / Mathf.Max(1, Screen.width) < 1.6f ? 1 : 2;
+            PopulateLeaderboard(_gameOverLeaderboardList, playerName, rank, aboveCount: around, belowCount: around);
         }
 
         PopulateAngleRow();
