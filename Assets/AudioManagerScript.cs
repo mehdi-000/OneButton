@@ -4,6 +4,7 @@ using UnityEngine.Serialization;
 public class AudioManagerScript : MonoBehaviour
 {
     const string SoundVolumePref = "SoundVolume";
+    const string SoundMutedPref = "SoundMuted";
 
     [SerializeField] AudioSource bounceLowClip;
     [SerializeField] AudioSource bounceHighClip;
@@ -89,7 +90,18 @@ public class AudioManagerScript : MonoBehaviour
 
     public static void ApplySoundVolume(float percent)
     {
-        AudioListener.volume = percent / 100f;
+        AudioListener.volume = Muted ? 0f : percent / 100f;
+    }
+
+    /// <summary>Mute is kept apart from the volume, so unmuting returns to the level the player chose.</summary>
+    public static bool Muted
+    {
+        get => PlayerPrefs.GetInt(SoundMutedPref, 0) != 0;
+        set
+        {
+            PlayerPrefs.SetInt(SoundMutedPref, value ? 1 : 0);
+            ApplySoundVolume(GetSavedSoundVolume());
+        }
     }
 
     void OnEnable()

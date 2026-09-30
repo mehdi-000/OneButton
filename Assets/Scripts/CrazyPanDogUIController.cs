@@ -284,7 +284,7 @@ public class CrazyPanDogUIController : MonoBehaviour
     };
 
 
-    const int LeaderboardMetricVersion = 2;
+    const int LeaderboardMetricVersion = 3;   // 3: the run score (flips, height, perfects, dogs) replaces height × dogs
 
     /// <summary>
     /// True when a UI overlay is open. PlayerController should check this
@@ -434,7 +434,12 @@ public class CrazyPanDogUIController : MonoBehaviour
 
     // A call, a notification pulled down, the app switcher: the run used to
     // carry on the moment the app came back, with nobody holding the screen.
-    void OnApplicationPause(bool paused) { if (paused) PauseForInterruption(); }
+    void OnApplicationPause(bool paused)
+    {
+        if (!paused) return;
+        PlayerPrefs.Save();   // settings changed in the options are not lost to a kill in the background
+        PauseForInterruption();
+    }
     void OnApplicationFocus(bool focused) { if (!focused) PauseForInterruption(); }
 
     void PauseForInterruption()
@@ -893,7 +898,7 @@ public class CrazyPanDogUIController : MonoBehaviour
         HideElement(_gameOverAngleRow);
         if (_endNewBest != null) HideElement(_endNewBest);
         _isFiniteWinReveal = false;
-        if (_gameOverScoreSub != null) _gameOverScoreSub.text = "MAX HEIGHT";
+        if (_gameOverScoreSub != null) _gameOverScoreSub.text = "SCORE";
 
         UnbindButtons();
         BindButtons();
@@ -917,6 +922,8 @@ public class CrazyPanDogUIController : MonoBehaviour
         }
 
         PopulateLeaderboard(_leaderboardList);
+        BuildExtraControls();
+        PlatformServices.SignIn();
 
         if (_promptBlink != null) StopCoroutine(_promptBlink);
         _promptBlink = StartCoroutine(PromptBlinkRoutine());
@@ -937,11 +944,7 @@ public class CrazyPanDogUIController : MonoBehaviour
         PlayerPrefs.Save();
     }
 
-    static int HeightScoreFromPeak(float peakMeters) =>
-        Mathf.RoundToInt(Mathf.Max(0f, peakMeters) * 10f);
-
-    static string FormatHeightScore(int storedScore) =>
-        $"{storedScore / 10f:F1} m";
+    static string FormatScore(int storedScore) => storedScore.ToString("N0");
 
     void BindButtons()
     {
@@ -1048,6 +1051,7 @@ public class CrazyPanDogUIController : MonoBehaviour
         GameplayEventBus.ResetRunStats();
         _runPeakHeight = 0f;
         _comboBankTotal = 0;
+        _runScore = 0;
         _bankedPeak = 0;
         _queuedPeak = 0;
         _comboBankShown = 0f;
@@ -1076,7 +1080,7 @@ public class CrazyPanDogUIController : MonoBehaviour
         _isFiniteWinReveal = false;
         _endPhase = EndFlowPhase.None;
         Time.timeScale = 1f;
-        if (_gameOverScoreSub != null) _gameOverScoreSub.text = "MAX HEIGHT";
+        if (_gameOverScoreSub != null) _gameOverScoreSub.text = "SCORE";
         HideElement(_gameOverExtraStats);
         HideElement(_gameOverTimeRow);
         HideElement(_gameOverAngleRow);
@@ -1215,14 +1219,12 @@ public class CrazyPanDogUIController : MonoBehaviour
         float peak = GameplayEventBus.PeakHeightAbovePlaySurface;
         int runScore = useFiniteEndMode
             ? PercentFromHeight(peak)            // finite mode: display % of goal
-            : HeightScoreFromPeak(peak) * _maxDogsThisRun;   // juggling more dogs multiplies the score
-        // The score still multiplies by dogs; the label no longer says so —
-        // "MAX HEIGHT ×4" read as a separate stat and just cluttered the card.
+            : _runScore;
         if (!useFiniteEndMode && _gameOverScoreSub != null)
-            _gameOverScoreSub.text = "MAX HEIGHT";
+            _gameOverScoreSub.text = "SCORE";
 
-        // Both currencies on the card until one wins the leaderboard slot:
-        // the height (the old metric) and the banked combo total (the new one).
+        // The score is the headline and the leaderboard entry; the height is
+        // the line below it — the number people quote to each other.
         if (!useFiniteEndMode && _gameOverScoreSub != null)
         {
             if (_gameOverComboLine == null)
@@ -1239,10 +1241,8 @@ public class CrazyPanDogUIController : MonoBehaviour
                 var parent = _gameOverScoreSub.parent;
                 parent.Insert(parent.IndexOf(_gameOverScoreSub) + 1, _gameOverComboLine);
             }
-            _gameOverComboLine.text = _comboBankTotal < 100000
-                ? $"COMBO {_comboBankTotal:N0}"
-                : "COMBO " + FormatBank(_comboBankTotal);
-            _gameOverComboLine.style.display = _comboBankTotal > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            _gameOverComboLine.text = $"MAX HEIGHT {peak:F1} m";
+            _gameOverComboLine.style.display = DisplayStyle.Flex;
         }
         int rank = useFiniteEndMode ? 0 : SaveScoreToLeaderboard(runScore);
         string playerName = SanitisePlayerName(PlayerPrefs.GetString("PlayerName", "Player"));
@@ -1273,8 +1273,15 @@ public class CrazyPanDogUIController : MonoBehaviour
 
         if (_gameOverRevealRoutine != null)
             StopCoroutine(_gameOverRevealRoutine);
-        _gameOverRevealRoutine = StartCoroutine(GameOverRevealRoutine(peak, runScore, rank));
+        _gameOverRevealRoutine = StartCoroutine(GameOverRevealRoutine(useFiniteEndMode ? peak : runScore, runScore, rank));
         _gameOverDelayRoutine = null;
+
+        if (!useFiniteEndMode)
+        {
+            PlatformServices.ReportScore(runScore);
+            PlatformServices.RunFinished(newBest: rank == 1 && runScore > 0);
+            PlayerPrefs.Save();
+        }
     }
 
     int PercentFromHeight(float meters) =>
@@ -1335,7 +1342,7 @@ public class CrazyPanDogUIController : MonoBehaviour
                 string txt;
                 if (isWin) txt = FormatRunTime(target * eased);
                 else if (finite) txt = $"{Mathf.RoundToInt(finitePct * eased)}%";
-                else txt = $"{target * eased:F1}";
+                else txt = Mathf.RoundToInt(target * eased).ToString("N0");
                 _gameOverScore.text = txt;
 
                 float s = Mathf.Lerp(0.45f, 1.08f, eased);
@@ -1353,7 +1360,7 @@ public class CrazyPanDogUIController : MonoBehaviour
             string txt;
             if (isWin) txt = FormatRunTime(target);
             else if (finite) txt = $"{finitePct}%";
-            else txt = $"{target:F1}";
+            else txt = Mathf.RoundToInt(target).ToString("N0");
             _gameOverScore.text = txt;
             _gameOverScore.style.opacity = 1f;
         }
@@ -1545,6 +1552,106 @@ public class CrazyPanDogUIController : MonoBehaviour
         OpenOverlay(_optionsOverlay);
     }
 
+    Button _btnMute, _btnShare, _btnGameCenter;
+    bool _sharing;
+
+    /// <summary>
+    /// Controls added in code next to the UXML ones: mute and credits in the
+    /// options, Game Center in the scores, share on the game-over card.
+    /// </summary>
+    void BuildExtraControls()
+    {
+        if (_btnMute == null && _btnOptionsClose != null && _btnOptionsClose.parent != null)
+        {
+            var panel = _btnOptionsClose.parent;
+            int at = panel.IndexOf(_btnOptionsClose);
+
+            _btnMute = MakeTextButton("", "corner-btn", "corner-btn-label");
+            _btnMute.style.alignSelf = Align.Center;
+            _btnMute.clicked += OnMuteClicked;
+            panel.Insert(at++, _btnMute);
+
+            var credits = new Label(
+                "ART  Marlon Hopp\nSOUND  David Pa\u00dfberger\nTECH-ART  Markus Meier\nCODING  Mehdi Popal");
+            credits.pickingMode = PickingMode.Ignore;
+            credits.style.fontSize = 11f;
+            credits.style.letterSpacing = 1f;
+            credits.style.color = new Color(0.86f, 0.86f, 0.9f, 0.75f);
+            credits.style.unityTextAlign = TextAnchor.MiddleCenter;
+            credits.style.marginTop = 14f;
+            panel.Insert(at, credits);
+        }
+        RefreshMuteButton();
+
+        if (_btnGameCenter == null && PlatformServices.GameCenterEnabled
+            && _btnLeaderboardClose != null && _btnLeaderboardClose.parent != null)
+        {
+            var panel = _btnLeaderboardClose.parent;
+            _btnGameCenter = MakeTextButton("GAME CENTER", "corner-btn", "corner-btn-label");
+            _btnGameCenter.style.alignSelf = Align.Center;
+            _btnGameCenter.clicked += PlatformServices.ShowLeaderboard;
+            panel.Insert(panel.IndexOf(_btnLeaderboardClose), _btnGameCenter);
+        }
+
+        if (_btnShare == null && PlatformServices.CanShare
+            && _btnGameOverRestart != null && _btnGameOverRestart.parent != null)
+        {
+            var card = _btnGameOverRestart.parent;
+            _btnShare = MakeTextButton("SHARE", "game-over-restart-btn", "game-over-restart-label");
+            _btnShare.style.marginTop = 8f;
+            _btnShare.clicked += OnShareClicked;
+            card.Insert(card.IndexOf(_btnGameOverRestart) + 1, _btnShare);
+        }
+    }
+
+    static Button MakeTextButton(string text, string buttonClass, string labelClass)
+    {
+        var button = new Button();
+        button.AddToClassList(buttonClass);
+        var label = new Label(text) { pickingMode = PickingMode.Ignore };
+        label.AddToClassList(labelClass);
+        button.Add(label);
+        return button;
+    }
+
+    void RefreshMuteButton()
+    {
+        var label = _btnMute != null ? _btnMute.Q<Label>() : null;
+        if (label != null) label.text = AudioManagerScript.Muted ? "SOUND OFF" : "SOUND ON";
+    }
+
+    void OnMuteClicked()
+    {
+        AudioManagerScript.Muted = !AudioManagerScript.Muted;
+        RefreshMuteButton();
+        PlayerPrefs.Save();
+    }
+
+    void OnShareClicked()
+    {
+        if (_sharing) return;
+        StartCoroutine(ShareScoreCard());
+    }
+
+    // The picture is the screen as it stands: the score card over the frozen
+    // crash, which is the moment worth showing someone.
+    IEnumerator ShareScoreCard()
+    {
+        _sharing = true;
+        yield return new WaitForEndOfFrame();
+        var shot = ScreenCapture.CaptureScreenshotAsTexture();
+        string path = System.IO.Path.Combine(Application.temporaryCachePath, "crazypandog-score.png");
+        System.IO.File.WriteAllBytes(path, shot.EncodeToPNG());
+        Destroy(shot);
+
+        string text = useFiniteEndMode
+            ? "Crazy PanDog"
+            : $"{_runScore:N0} points in Crazy PanDog. Beat that.";
+        if (!string.IsNullOrEmpty(PlatformServices.StoreUrl)) text += " " + PlatformServices.StoreUrl;
+        PlatformServices.ShareImage(path, text);
+        _sharing = false;
+    }
+
     void OnOptionsCloseClicked()
     {
         CloseOverlay(_optionsOverlay);
@@ -1554,6 +1661,12 @@ public class CrazyPanDogUIController : MonoBehaviour
 
     void OnSoundSliderChanged(ChangeEvent<float> evt)
     {
+        // Moving the slider is a wish to hear something.
+        if (AudioManagerScript.Muted && evt.newValue > 0f)
+        {
+            AudioManagerScript.Muted = false;
+            RefreshMuteButton();
+        }
         AudioManagerScript.SetSoundVolume(evt.newValue);
     }
 
@@ -1667,7 +1780,7 @@ public class CrazyPanDogUIController : MonoBehaviour
             var nameLabel = new Label(entryName);
             nameLabel.AddToClassList("leaderboard-name");
 
-            var sc = new Label(FormatHeightScore(score));
+            var sc = new Label(FormatScore(score));
             sc.AddToClassList("leaderboard-score");
 
             row.Add(rankLabel);
@@ -2940,6 +3053,8 @@ public class CrazyPanDogUIController : MonoBehaviour
     // bank = flips × 10 × (1 + arcHeight/100) × (perfect ? 2 : 1) × dogs.
 
     int _comboBankTotal;
+    /// <summary>The run's score: what the bank will read once every chip has landed.</summary>
+    int _runScore;
     int _bankedPeak;    // what the MAX row currently displays
     int _queuedPeak;    // highest peak already promised to a queued tally
     float _comboBankShown;
@@ -2983,6 +3098,11 @@ public class CrazyPanDogUIController : MonoBehaviour
         int peakNow = Mathf.RoundToInt(_runPeakHeight);
         int heightGain = Mathf.Max(0, peakNow - _queuedPeak);
         if (heightGain > 0) _queuedPeak = peakNow;
+
+        // The score is settled here, at the landing. The bank on screen only
+        // catches up as the chips arrive, and a crash sweeps chips still in
+        // flight away — counting from the bank lost the last landings of a run.
+        _runScore += (flips * 10 + heightGain) * (info.WasPerfectLanding ? 2 : 1) * Mathf.Max(1, _maxDogsThisRun);
 
         _tallyQueue.Enqueue(new TallyJob
         {
@@ -3092,7 +3212,7 @@ public class CrazyPanDogUIController : MonoBehaviour
             cs.scale = new Scale(new Vector3(sc, sc, 1f));
             yield return null;
         }
-        root.Remove(chip);
+        chip.RemoveFromHierarchy();
     }
 
     Vector2 PanelPosOfWorld(Vector3 worldPos)
@@ -3299,7 +3419,7 @@ public class CrazyPanDogUIController : MonoBehaviour
             yield return MoveChip(b, slotB, gate, 0.16f);
         yield return closeA;
 
-        if (hasHeight) root.Remove(b);
+        if (hasHeight) b.RemoveFromHierarchy();
         a.text = "+" + sum;
         a.style.color = new Color(1f, 0.95f, 0.75f);
         yield return WaitUnscaled(0.12f);
@@ -3313,7 +3433,7 @@ public class CrazyPanDogUIController : MonoBehaviour
         yield return WaitUnscaled(0.14f);
 
         yield return MoveChip(a, gate, _comboPanelTotal.worldBound.center, 0.3f);
-        root.Remove(a);
+        a.RemoveFromHierarchy();
 
         _comboBankTotal += gain;
         _bankPulse = Mathf.Max(_bankPulse, 1.5f);
@@ -3379,7 +3499,7 @@ public class CrazyPanDogUIController : MonoBehaviour
             if (dogs > 1) chip.text = "+" + pts + "  \u00d7" + dogs;
             yield return MoveChip(chip, from, _comboPanelTotal.worldBound.center, 0.3f);
         }
-        root.Remove(chip);
+        chip.RemoveFromHierarchy();
 
         _comboBankTotal += gain;
         _bankPulse = Mathf.Max(_bankPulse, 1f);
