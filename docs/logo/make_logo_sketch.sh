@@ -39,7 +39,7 @@ magick -size 1900x1150 xc:$PAPER \
   -annotate +1300+690 "4  PAN + DOG groß," -annotate +1345+730 "Buchstaben leicht verdreht," -annotate +1345+770 "als würden sie hüpfen" \
   -fill $BLUE -annotate +1300+900 "5  dicke helle Kontur + harter" -annotate +1345+940 "Schatten um alles (Sticker)," -annotate +1345+980 "damit es auf hellem und" -annotate +1345+1020 "dunklem Grund steht" \
   -stroke $PEN -strokewidth 4 -draw "line 690,140 610,160" -draw "line 1290,330 1160,380" -draw "line 290,990 390,880" -draw "line 1290,690 885,755" \
-  -font "$HAND" -pointsize 46 -stroke none -fill $DARK -annotate +40+70 "Logo – Richtungsskizze (nur Aufbau, der Stil bleibt Marlons)" \
+  -font "$HAND" -pointsize 46 -stroke none -fill $DARK -annotate +40+70 "Logo – Richtungsskizze" \
   logo_richtung.png
 
 # before/after in pure layout: three equal words vs. hierarchy
