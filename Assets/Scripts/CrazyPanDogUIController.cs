@@ -290,7 +290,15 @@ public class CrazyPanDogUIController : MonoBehaviour
     /// True when a UI overlay is open. PlayerController should check this
     /// and ignore input while it's true.
     /// </summary>
-    public static bool InputBlocked { get; private set; }
+    public static bool InputBlocked
+    {
+        get => _inputBlocked || _pauseBlocksInput;
+        private set => _inputBlocked = value;
+    }
+    static bool _inputBlocked;
+    // Kept apart from the flag above: the game's own flows set and clear that
+    // one while a pause is up, and a pause must not hand back a stale value.
+    static bool _pauseBlocksInput;
 
     public static bool GameStarted { get; private set; }
 
@@ -323,6 +331,10 @@ public class CrazyPanDogUIController : MonoBehaviour
         _baseFixedDelta = Time.fixedDeltaTime;
         _ui = GetComponent<UIDocument>();
         EnsureWorldFlipComboUi();
+#if UNITY_IOS || UNITY_ANDROID
+        // Phones default to 30 fps; vSyncCount is ignored there.
+        Application.targetFrameRate = 60;
+#endif
         if (useFiniteEndMode)
             NewgroundsApi.Init();
     }
@@ -355,6 +367,7 @@ public class CrazyPanDogUIController : MonoBehaviour
         UnbindButtons();
         ReleaseIntroTimeScale();
         InputBlocked = false;
+        _pauseBlocksInput = false;
         if (_instance == this) _instance = null;
     }
 
@@ -375,6 +388,8 @@ public class CrazyPanDogUIController : MonoBehaviour
         bool spacePressed = Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame;
         var pointer = UnityEngine.InputSystem.Pointer.current; // disambiguate from System.Reflection.Pointer
         bool tapped = pointer != null && pointer.press.wasPressedThisFrame;
+
+        if (UpdatePause(spacePressed, tapped, pointer)) return;
 
         // UFO boarding: space or tap skips straight to credits.
         if (_endPhase == EndFlowPhase.UfoBoarding)
@@ -408,6 +423,82 @@ public class CrazyPanDogUIController : MonoBehaviour
             playerController?.SetExternalFlipHeld(false);
             _startScreenTouchHeld = false;
         }
+    }
+
+    // ───────── pause on interruption ─────────
+
+    bool _paused;
+    bool _resumePressHeld;
+    float _pausedTimeScale = 1f;
+    VisualElement _pauseOverlay;
+
+    // A call, a notification pulled down, the app switcher: the run used to
+    // carry on the moment the app came back, with nobody holding the screen.
+    void OnApplicationPause(bool paused) { if (paused) PauseForInterruption(); }
+    void OnApplicationFocus(bool focused) { if (!focused) PauseForInterruption(); }
+
+    void PauseForInterruption()
+    {
+        // Not in the editor: the Game view loses focus all the time there.
+        if (Application.isEditor) return;
+        if (_paused || !_gameStarted || _gameOverOpen || _gameWon || _endPhase != EndFlowPhase.None) return;
+        _paused = true;
+        _pausedTimeScale = Time.timeScale;
+        Time.timeScale = 0f;
+        _pauseBlocksInput = true;
+        playerController?.SetExternalFlipHeld(false);
+        _startScreenTouchHeld = false;
+        ShowPauseOverlay();
+    }
+
+    void ShowPauseOverlay()
+    {
+        var root = _ui != null ? _ui.rootVisualElement : null;
+        if (root == null) return;
+        if (_pauseOverlay == null)
+        {
+            _pauseOverlay = new VisualElement { pickingMode = PickingMode.Ignore };
+            _pauseOverlay.AddToClassList("overlay");
+            var title = new Label("PAUSED") { pickingMode = PickingMode.Ignore };
+            title.AddToClassList("overlay-title");
+            _pauseOverlay.Add(title);
+            var hint = new Label("TAP TO RESUME") { pickingMode = PickingMode.Ignore };
+            hint.AddToClassList("overlay-close-label");
+            _pauseOverlay.Add(hint);
+        }
+        if (_pauseOverlay.parent != root) root.Add(_pauseOverlay);
+        _pauseOverlay.BringToFront();
+        ShowElement(_pauseOverlay);
+    }
+
+    /// <summary>True while the pause owns this frame's input.</summary>
+    bool UpdatePause(bool spacePressed, bool tapped, UnityEngine.InputSystem.Pointer pointer)
+    {
+        if (_paused)
+        {
+            // A slow-mo routine running on real time may have set the scale
+            // behind the overlay: keep its value for the resume, stay frozen.
+            if (Time.timeScale != 0f) { _pausedTimeScale = Time.timeScale; Time.timeScale = 0f; }
+            if (!spacePressed && !tapped) return true;
+
+            _paused = false;
+            _resumePressHeld = true;
+            // If the intro let go of its slow-mo meanwhile, its scale is stale.
+            Time.timeScale = _introTimeScaleOwned ? _pausedTimeScale : 1f;
+            HideElement(_pauseOverlay);
+            return true;
+        }
+
+        // The press that resumes is not a flip: input stays blocked until it lifts.
+        if (_resumePressHeld)
+        {
+            bool held = (pointer != null && pointer.press.isPressed)
+                        || (Keyboard.current != null && Keyboard.current.spaceKey.isPressed);
+            if (held) return true;
+            _resumePressHeld = false;
+            _pauseBlocksInput = false;
+        }
+        return false;
     }
 
     void LateUpdate()
@@ -644,6 +735,7 @@ public class CrazyPanDogUIController : MonoBehaviour
         _titleWrap = root.Q<VisualElement>("title-wrap");
         _startBottomBar = root.Q<VisualElement>(className: "start-bottom-bar");
         _playPrompt = root.Q<Label>("play-prompt");
+        if (_playPrompt != null && Application.isMobilePlatform) _playPrompt.text = "HOLD SCREEN TO ROTATE";
         _btnProfile = root.Q<Button>("btn-profile");
         _labelProfileName = root.Q<Label>("label-profile-name");
         _btnOptions = root.Q<Button>("btn-options");
@@ -781,6 +873,9 @@ public class CrazyPanDogUIController : MonoBehaviour
         _gameWon = false;
         _endPhase = EndFlowPhase.None;
         InputBlocked = false;
+        _paused = false;
+        _resumePressHeld = false;
+        _pauseBlocksInput = false;
         Time.timeScale = 1f; // restart reloads the scene but timeScale persists across loads
 
         MigrateLeaderboardMetricIfNeeded();
