@@ -1232,16 +1232,19 @@ public class CrazyPanDogUIController : MonoBehaviour
                 _gameOverComboLine = new Label();
                 _gameOverComboLine.pickingMode = PickingMode.Ignore;
                 var gs = _gameOverComboLine.style;
+                // A quiet second line under the score: same soft white as the
+                // caption above it, small enough to stay on one line in the card.
                 gs.unityFontStyleAndWeight = FontStyle.Bold;
-                gs.fontSize = 24f;
-                gs.color = new Color(1f, 0.85f, 0.4f);
+                gs.fontSize = 12f;
+                gs.color = new Color(0.82f, 0.92f, 1f, 0.75f);
                 gs.unityTextAlign = TextAnchor.MiddleCenter;
-                gs.marginTop = 4f;
-                gs.letterSpacing = 2f;
+                gs.whiteSpace = WhiteSpace.NoWrap;
+                gs.marginTop = 6f;
+                gs.letterSpacing = 3f;
                 var parent = _gameOverScoreSub.parent;
                 parent.Insert(parent.IndexOf(_gameOverScoreSub) + 1, _gameOverComboLine);
             }
-            _gameOverComboLine.text = $"MAX HEIGHT {peak:F1} m";
+            _gameOverComboLine.text = $"MAX HEIGHT  {peak:F1} m";
             _gameOverComboLine.style.display = DisplayStyle.Flex;
         }
         int rank = useFiniteEndMode ? 0 : SaveScoreToLeaderboard(runScore);
@@ -1567,18 +1570,27 @@ public class CrazyPanDogUIController : MonoBehaviour
             int at = panel.IndexOf(_btnOptionsClose);
 
             _btnMute = MakeTextButton("", "corner-btn", "corner-btn-label");
-            _btnMute.style.alignSelf = Align.Center;
+            _btnMute.style.alignSelf = Align.FlexEnd;
             _btnMute.clicked += OnMuteClicked;
             panel.Insert(at++, _btnMute);
 
+            const string role = "<color=#FFC83C>";
             var credits = new Label(
-                "ART  Marlon Hopp\nSOUND  David Pa\u00dfberger\nTECH-ART  Markus Meier\nCODING  Mehdi Popal");
+                role + "ART</color>  Marlon Hopp\n" +
+                role + "SOUND</color>  David Pa\u00dfberger\n" +
+                role + "TECH-ART</color>  Markus Meier\n" +
+                role + "CODING</color>  Mehdi Popal");
             credits.pickingMode = PickingMode.Ignore;
-            credits.style.fontSize = 11f;
+            credits.style.fontSize = 12f;
             credits.style.letterSpacing = 1f;
-            credits.style.color = new Color(0.86f, 0.86f, 0.9f, 0.75f);
+            credits.style.color = new Color(0.86f, 0.86f, 0.9f, 0.8f);
             credits.style.unityTextAlign = TextAnchor.MiddleCenter;
-            credits.style.marginTop = 14f;
+            credits.style.marginTop = 18f;
+            credits.style.marginBottom = 6f;
+            credits.style.paddingTop = 12f;
+            credits.style.borderTopWidth = 1f;
+            credits.style.borderTopColor = new Color(1f, 1f, 1f, 0.12f);
+            credits.style.alignSelf = Align.Stretch;
             panel.Insert(at, credits);
         }
         RefreshMuteButton();
@@ -1596,11 +1608,36 @@ public class CrazyPanDogUIController : MonoBehaviour
         if (_btnShare == null && PlatformServices.CanShare
             && _btnGameOverRestart != null && _btnGameOverRestart.parent != null)
         {
+            // Beside TRY AGAIN, not under it: the card is already as tall as a
+            // short phone allows.
             var card = _btnGameOverRestart.parent;
-            _btnShare = MakeTextButton("SHARE", "game-over-restart-btn", "game-over-restart-label");
-            _btnShare.style.marginTop = 8f;
+            var row = new VisualElement { pickingMode = PickingMode.Ignore };
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.width = Length.Percent(100f);
+            card.Insert(card.IndexOf(_btnGameOverRestart), row);
+            row.Add(_btnGameOverRestart);
+            // TRY AGAIN takes what SHARE leaves; its wide letter-spacing is
+            // what has to give, or the pair spills out of the card.
+            _btnGameOverRestart.style.width = StyleKeyword.Auto;
+            _btnGameOverRestart.style.flexGrow = 1f;
+            _btnGameOverRestart.style.flexShrink = 1f;
+            _btnGameOverRestart.style.flexBasis = 0f;
+            _btnGameOverRestart.style.minWidth = 0f;
+            _btnGameOverRestart.style.marginLeft = _btnGameOverRestart.style.marginRight = 0f;
+            var restartLabel = _btnGameOverRestart.Q<Label>();
+            if (restartLabel != null) { restartLabel.style.letterSpacing = 1f; restartLabel.style.fontSize = 16f; }
+
+            _btnShare = MakeTextButton("SHARE", "game-over-restart-btn", "corner-btn-label");
+            _btnShare.style.width = StyleKeyword.Auto;
+            _btnShare.style.flexShrink = 0f;
+            _btnShare.style.marginLeft = 8f;
+            _btnShare.style.marginRight = 0f;
+            _btnShare.style.paddingLeft = _btnShare.style.paddingRight = 10f;
+            _btnShare.style.justifyContent = Justify.Center;
+            var shareLabel = _btnShare.Q<Label>();
+            if (shareLabel != null) { shareLabel.style.fontSize = 12f; shareLabel.style.letterSpacing = 1f; }
             _btnShare.clicked += OnShareClicked;
-            card.Insert(card.IndexOf(_btnGameOverRestart) + 1, _btnShare);
+            row.Add(_btnShare);
         }
     }
 
@@ -1617,7 +1654,7 @@ public class CrazyPanDogUIController : MonoBehaviour
     void RefreshMuteButton()
     {
         var label = _btnMute != null ? _btnMute.Q<Label>() : null;
-        if (label != null) label.text = AudioManagerScript.Muted ? "SOUND OFF" : "SOUND ON";
+        if (label != null) label.text = AudioManagerScript.Muted ? "UNMUTE" : "MUTE";
     }
 
     void OnMuteClicked()

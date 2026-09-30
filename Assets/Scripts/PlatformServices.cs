@@ -67,11 +67,12 @@ public static class PlatformServices
     static extern void CPD_ShareImage(string path, string text);
 #endif
 
+    /// <summary>True in the editor as well, so the button's layout can be checked there; sharing itself does nothing off the device.</summary>
     public static bool CanShare
     {
         get
         {
-#if UNITY_IOS && !UNITY_EDITOR
+#if UNITY_IOS
             return true;
 #else
             return false;
