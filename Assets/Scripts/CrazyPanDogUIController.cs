@@ -390,6 +390,7 @@ public class CrazyPanDogUIController : MonoBehaviour
         bool tapped = pointer != null && pointer.press.wasPressedThisFrame;
 
         if (UpdatePause(spacePressed, tapped, pointer)) return;
+        if (UpdateLogoIntro(spacePressed, tapped)) return;
 
         // UFO boarding: space or tap skips straight to credits.
         if (_endPhase == EndFlowPhase.UfoBoarding)
@@ -423,6 +424,139 @@ public class CrazyPanDogUIController : MonoBehaviour
             playerController?.SetExternalFlipHeld(false);
             _startScreenTouchHeld = false;
         }
+    }
+
+    // ───────── logo intro ─────────
+
+    // Once per app launch: a restart reloads the scene and must go straight
+    // to the title.
+    static bool s_logoIntroPlayed;
+    VisualElement _logoIntro, _logoIntroLogo;
+    float _logoIntroT;
+    bool _logoIntroPlaced;
+    float _logoIntroLift;   // panel units from the title spot up/down to the screen's centre
+
+    const float IntroPopSeconds = 0.45f;
+    const float IntroHoldUntil = 1.25f;
+    const float IntroEndSeconds = 1.7f;
+    const float IntroBigScale = 1.35f;
+    // Warm and light: the logo's outline is dark ink and vanished on plum.
+    static readonly Color IntroBackground = new Color(1f, 0.906f, 0.66f);
+
+    /// <summary>
+    /// The title logo used to be the first thing to fade: the attract dog flies
+    /// through its band the whole time. On launch it now gets a moment of its
+    /// own — it pops in big over a plum screen, holds, then shrinks into its
+    /// title spot while the screen clears. A tap skips ahead to the hand-over.
+    /// </summary>
+    void StartLogoIntro()
+    {
+        if (s_logoIntroPlayed || _logoIntro != null) return;
+        var root = _ui != null ? _ui.rootVisualElement : null;
+        var titleImage = _titleWrap != null ? _titleWrap.Q<VisualElement>(className: "title-image") : null;
+        if (root == null || titleImage == null) { s_logoIntroPlayed = true; return; }
+
+        _logoIntro = new VisualElement { pickingMode = PickingMode.Position };
+        _logoIntro.style.position = Position.Absolute;
+        _logoIntro.style.left = _logoIntro.style.top = _logoIntro.style.right = _logoIntro.style.bottom = 0f;
+        _logoIntro.style.backgroundColor = IntroBackground;
+
+        _logoIntroLogo = new VisualElement { pickingMode = PickingMode.Ignore };
+        _logoIntroLogo.style.position = Position.Absolute;
+        _logoIntroLogo.style.backgroundImage = titleImage.resolvedStyle.backgroundImage;
+        _logoIntroLogo.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
+        _logoIntroLogo.style.opacity = 0f;
+        _logoIntro.Add(_logoIntroLogo);
+        root.Add(_logoIntro);
+
+        _logoIntroT = 0f;
+        _logoIntroPlaced = false;
+        _overlayOpen = true;
+        InputBlocked = true;
+    }
+
+    /// <summary>True while the intro owns this frame.</summary>
+    bool UpdateLogoIntro(bool spacePressed, bool tapped)
+    {
+        if (_logoIntro == null) return false;
+
+        // Lay the copy exactly over the real logo, once layout has run.
+        if (!_logoIntroPlaced)
+        {
+            var titleImage = _titleWrap != null ? _titleWrap.Q<VisualElement>(className: "title-image") : null;
+            var bound = titleImage != null ? titleImage.worldBound : Rect.zero;
+            if (bound.width < 1f || float.IsNaN(bound.width)) return true;
+            var local = _logoIntro.WorldToLocal(bound);
+            _logoIntroLogo.style.left = local.x;
+            _logoIntroLogo.style.top = local.y;
+            _logoIntroLogo.style.width = local.width;
+            _logoIntroLogo.style.height = local.height;
+            // The intro plays in the middle of the screen and travels up into
+            // the title spot during the hand-over.
+            // The intro element itself has no layout yet in this frame; its parent does.
+            float screenH = _logoIntro.parent != null ? _logoIntro.parent.layout.height : 0f;
+            _logoIntroLift = float.IsNaN(screenH) || screenH <= 0f ? 0f : screenH * 0.5f - (local.y + local.height * 0.5f);
+            _logoIntroPlaced = true;
+            return true;
+        }
+
+        if ((spacePressed || tapped) && _logoIntroT < IntroHoldUntil)
+            _logoIntroT = IntroHoldUntil;
+        // Capped: the first frames after the scene loads arrive with long
+        // deltas and would otherwise swallow half the intro unseen.
+        _logoIntroT += Mathf.Min(Time.unscaledDeltaTime, 1f / 30f);
+        float t = _logoIntroT;
+
+        float scale, logoAlpha = 1f, bgAlpha = 1f, tilt = 0f, lift = 1f;
+        if (t < IntroPopSeconds)
+        {
+            float u = t / IntroPopSeconds;
+            scale = Mathf.LerpUnclamped(0.3f, IntroBigScale, EaseOutBackCurve(u));
+            logoAlpha = Mathf.Clamp01(u * 3f);
+            tilt = (1f - u) * -8f;
+        }
+        else if (t < IntroHoldUntil)
+        {
+            scale = IntroBigScale * (1f + 0.015f * Mathf.Sin((t - IntroPopSeconds) * 7f));
+        }
+        else if (t < IntroEndSeconds)
+        {
+            float u = (t - IntroHoldUntil) / (IntroEndSeconds - IntroHoldUntil);
+            float e = u * u * (3f - 2f * u);
+            scale = Mathf.Lerp(IntroBigScale, 1f, e);
+            lift = 1f - e;
+            bgAlpha = 1f - e;
+        }
+        else
+        {
+            EndLogoIntro();
+            return false;
+        }
+
+        _logoIntroLogo.style.opacity = logoAlpha;
+        _logoIntroLogo.style.scale = new Scale(new Vector2(scale, scale));
+        _logoIntroLogo.style.rotate = new Rotate(Angle.Degrees(tilt));
+        _logoIntroLogo.style.translate = new Translate(0f, _logoIntroLift * lift);
+        var bg = IntroBackground; bg.a = bgAlpha;
+        _logoIntro.style.backgroundColor = bg;
+        return true;
+    }
+
+    void EndLogoIntro()
+    {
+        _logoIntro?.RemoveFromHierarchy();
+        _logoIntro = _logoIntroLogo = null;
+        s_logoIntroPlayed = true;
+        _overlayOpen = false;
+        InputBlocked = false;
+        _overlayClosedFrame = Time.frameCount;   // the skipping tap must not also start a run
+        if (_titleWrap != null) _titleWrap.style.opacity = 1f;
+    }
+
+    static float EaseOutBackCurve(float x)
+    {
+        const float c1 = 1.70158f, c3 = c1 + 1f;
+        return 1f + c3 * Mathf.Pow(x - 1f, 3f) + c1 * Mathf.Pow(x - 1f, 2f);
     }
 
     // ───────── pause on interruption ─────────
@@ -626,6 +760,9 @@ public class CrazyPanDogUIController : MonoBehaviour
     void UpdateTitleFade()
     {
         if (_titleWrap == null) return;
+        // The intro shows its own copy of the logo; the real one waits hidden
+        // and takes over in the same spot when the intro ends.
+        if (_logoIntro != null) { _titleWrap.style.opacity = 0f; return; }
 
         float target = 1f;
         if (!_gameStarted && playerController != null && Camera.main != null)
@@ -923,6 +1060,7 @@ public class CrazyPanDogUIController : MonoBehaviour
 
         PopulateLeaderboard(_leaderboardList);
         BuildExtraControls();
+        StartLogoIntro();
         PlatformServices.SignIn();
 
         if (_promptBlink != null) StopCoroutine(_promptBlink);
