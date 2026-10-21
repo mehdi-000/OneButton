@@ -14,6 +14,7 @@ public static class StoryBuild
     public const string ProductName = "Crazy PanDog Story";
     public const string BundleId = "com.Strong-Maybe.Crazy-PanDog-Story";
     public const string Scene = "Assets/Scenes/StoryMode.unity";
+    public const string Icon = "Assets/Textures/AppIcon/AppIcon_StorySpin.png";
 
     public static string BuildWebGL(string outDir)
     {
@@ -38,15 +39,25 @@ public static class StoryBuild
         }
     }
 
+    // Entry point for -executeMethod, which only calls parameterless methods.
+    public static void BuildIOSBatch()
+    {
+        string outDir = Environment.GetEnvironmentVariable("CPD_STORY_IOS_OUT");
+        if (string.IsNullOrEmpty(outDir)) outDir = "Builds-Story";
+        Debug.Log("StoryBuild: " + BuildIOS(outDir));
+    }
+
     public static string BuildIOS(string outDir)
     {
         var target = NamedBuildTarget.iOS;
         string prevProduct = PlayerSettings.productName;
         string prevBundle = PlayerSettings.GetApplicationIdentifier(target);
+        Texture2D[] prevIcons = PlayerSettings.GetIcons(NamedBuildTarget.Unknown, IconKind.Any);
         try
         {
             PlayerSettings.productName = ProductName;
             PlayerSettings.SetApplicationIdentifier(target, BundleId);
+            PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { AssetDatabase.LoadAssetAtPath<Texture2D>(Icon) }, IconKind.Any);
             var options = new BuildPlayerOptions
             {
                 scenes = new[] { Scene },
@@ -61,6 +72,7 @@ public static class StoryBuild
         {
             PlayerSettings.productName = prevProduct;
             PlayerSettings.SetApplicationIdentifier(target, prevBundle);
+            PlayerSettings.SetIcons(NamedBuildTarget.Unknown, prevIcons, IconKind.Any);
             AssetDatabase.SaveAssets();
         }
     }
