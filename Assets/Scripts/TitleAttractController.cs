@@ -89,15 +89,16 @@ public class TitleAttractController : MonoBehaviour
             }
             firstCycle = false;
 
-            yield return WaitWhileOverlayOpen();
-            if (!_player.AttractMode || CrazyPanDogUIController.GameStarted) yield break;
+            // An overlay (the launch logo intro, options) that held the press
+            // up has let the jump run on without it; spinning now would start
+            // mid-fall and land the dog on its head. Skip to the next landing.
+            if (OverlayOpen()) { yield return WaitWhileOverlayOpen(); continue; }
 
             if (delayBeforeFlipPress > 0f)
                 yield return new WaitForSeconds(delayBeforeFlipPress);
             if (!_player.AttractMode || CrazyPanDogUIController.GameStarted) yield break;
 
-            yield return WaitWhileOverlayOpen();
-            if (!_player.AttractMode || CrazyPanDogUIController.GameStarted) yield break;
+            if (OverlayOpen()) { yield return WaitWhileOverlayOpen(); continue; }
 
             _player.SetAttractFlipHeld(true);
 
@@ -109,11 +110,12 @@ public class TitleAttractController : MonoBehaviour
         }
     }
 
+    bool OverlayOpen() =>
+        CrazyPanDogUIController.InputBlocked && _player.AttractMode && !CrazyPanDogUIController.GameStarted;
+
     IEnumerator WaitWhileOverlayOpen()
     {
-        while (CrazyPanDogUIController.InputBlocked
-               && _player.AttractMode
-               && !CrazyPanDogUIController.GameStarted)
+        while (OverlayOpen())
         {
             _player.SetAttractFlipHeld(false);
             yield return null;

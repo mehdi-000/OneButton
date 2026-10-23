@@ -7,6 +7,8 @@ using UnityEngine.UIElements;
 /// Nothing chases or rotates with the dog; every part reacts to one of the
 /// three moments of the attract bounce:
 ///  - SPIN: eight stars orbit the body and a counter ticks x1..x3.
+///  - ALWAYS: a cream sticker rim around the whole dog, so it stands out in
+///    front of the title logo (which has a dog of its own).
 ///  - LAST THIRD OF THE FALL: the butt end gets a white outline and a warm
 ///    glow that swell toward the landing.
 ///  - LANDING: the whole body flashes white for a moment, a ring runs out
@@ -54,6 +56,13 @@ public class TitleButtShow : MonoBehaviour
     [SerializeField, Range(0f, 0.5f)] float glowHeightFraction = 0.14f;
     [SerializeField] float flashSeconds = 0.1f;
 
+    [Header("Sticker rim")]
+    [Tooltip("Cream rim around the whole dog while the title shows, like the app icons.")]
+    [SerializeField] float stickerThickness = 0.13f;   // world units
+    [SerializeField] int stickerCopies = 12;
+    [SerializeField] float stickerDepth = 0.06f;       // behind the butt outline, so the white rim wins there
+    [SerializeField] Color stickerColor = new Color(1f, 0.97f, 0.9f, 1f);
+
     [Header("Landing")]
     [SerializeField] float ringSeconds = 0.75f;
     [SerializeField] float higherDelay = 0.3f;
@@ -86,6 +95,7 @@ public class TitleButtShow : MonoBehaviour
     // butt highlight
     SpriteRenderer _outline, _flash, _glow;
     readonly List<SpriteRenderer> _outlines = new List<SpriteRenderer>();
+    readonly List<SpriteRenderer> _sticker = new List<SpriteRenderer>();
     SpriteMask _mask;
 
     // spin
@@ -203,6 +213,10 @@ static Material LoadMat(string resource, string shaderName)
             _outlines.Add(o);
         }
         _outline = _outlines[0];
+
+        // Sticker rim: the same trick over the whole body, unmasked, always on.
+        for (int i = 0; i < Mathf.Max(1, stickerCopies); i++)
+            _sticker.Add(MakeBodyCopy("sticker" + i, _body.sortingOrder, 1f));
 
         _flash = MakeBodyCopy("flash", _body.sortingOrder + 1, 1.0f);
 
@@ -329,6 +343,7 @@ void BuildTarget()
         RemoveLabels();
         if (_fxRoot != null) Destroy(_fxRoot.gameObject);
         foreach (var o in _outlines) if (o != null) Destroy(o.gameObject);
+        foreach (var o in _sticker) if (o != null) Destroy(o.gameObject);
         if (_flash != null) Destroy(_flash.gameObject);
         if (_hot != null) Destroy(_hot.gameObject);
         if (_glow != null) Destroy(_glow.gameObject);
@@ -430,6 +445,7 @@ void UpdateHighlight(float dt)
         {
             _flash.sprite = _hot.sprite = _body.sprite; _flash.flipX = _hot.flipX = _body.flipX; _flash.flipY = _hot.flipY = _body.flipY;
             foreach (var o in _outlines) { o.sprite = _body.sprite; o.flipX = _body.flipX; o.flipY = _body.flipY; }
+            foreach (var o in _sticker) { o.sprite = _body.sprite; o.flipX = _body.flipX; o.flipY = _body.flipY; }
         }
 
         Vector3 bs = _body.transform.lossyScale;
@@ -444,6 +460,12 @@ void UpdateHighlight(float dt)
             float a = i * Mathf.PI * 2f / _outlines.Count;
             _outlines[i].color = oc;
             _outlines[i].transform.localPosition = new Vector3(Mathf.Cos(a) * th / sx, Mathf.Sin(a) * th / sy, outlineDepth / sz);
+        }
+        for (int i = 0; i < _sticker.Count; i++)
+        {
+            float a = i * Mathf.PI * 2f / _sticker.Count;
+            _sticker[i].color = stickerColor;
+            _sticker[i].transform.localPosition = new Vector3(Mathf.Cos(a) * stickerThickness / sx, Mathf.Sin(a) * stickerThickness / sy, stickerDepth / sz);
         }
 
         // the butt itself goes white-hot (additive silhouette) with a soft halo behind it
@@ -638,6 +660,7 @@ void UpdateHighlight(float dt)
     void SetVisible(bool on)
     {
         foreach (var o in _outlines) if (o != null) o.enabled = on;
+        foreach (var o in _sticker) if (o != null) o.enabled = on;
         if (_flash != null) _flash.enabled = on;
         if (_hot != null) _hot.enabled = on;
         if (_glow != null) _glow.enabled = on;

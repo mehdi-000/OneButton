@@ -432,6 +432,20 @@ public class CrazyPanDogUIController : MonoBehaviour
     // to the title.
     static bool s_logoIntroPlayed;
     VisualElement _logoIntro, _logoIntroLogo;
+    TitleLogoSprite _titleLogoSprite;
+
+    /// <summary>
+    /// The logo is drawn in the world behind the attract dog (see TitleLogoSprite);
+    /// the UI element only keeps its place in the layout.
+    /// </summary>
+    void StartTitleLogoSprite()
+    {
+        if (_titleLogoSprite != null || _titleWrap == null) return;
+        var titleImage = _titleWrap.Q<VisualElement>(className: "title-image");
+        if (titleImage == null) return;
+        var dogRenderer = playerController != null ? playerController.GetComponentInChildren<SpriteRenderer>() : null;
+        _titleLogoSprite = TitleLogoSprite.Create(titleImage, dogRenderer != null ? dogRenderer.sharedMaterial : null);
+    }
     float _logoIntroT;
     bool _logoIntroPlaced;
     float _logoIntroLift;   // panel units from the title spot up/down to the screen's centre
@@ -439,9 +453,12 @@ public class CrazyPanDogUIController : MonoBehaviour
     const float IntroPopSeconds = 0.45f;
     const float IntroHoldUntil = 1.25f;
     const float IntroEndSeconds = 1.7f;
-    const float IntroBigScale = 1.35f;
+    const float IntroBigScale = 1.2f;
     // Warm and light: the logo's outline is dark ink and vanished on plum.
     static readonly Color IntroBackground = new Color(1f, 0.906f, 0.66f);
+    // The iOS launch screen (Textures/LaunchScreen.png) is these rays with the
+    // logo at IntroBigScale in the middle, so the intro picks up where it ends.
+    const string IntroRays = "LaunchRays";
 
     /// <summary>
     /// The title logo used to be the first thing to fade: the attract dog flies
@@ -460,16 +477,22 @@ public class CrazyPanDogUIController : MonoBehaviour
         _logoIntro.style.position = Position.Absolute;
         _logoIntro.style.left = _logoIntro.style.top = _logoIntro.style.right = _logoIntro.style.bottom = 0f;
         _logoIntro.style.backgroundColor = IntroBackground;
+        var rays = Resources.Load<Texture2D>(IntroRays);
+        if (rays != null)
+        {
+            _logoIntro.style.backgroundImage = rays;
+            _logoIntro.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+        }
 
         _logoIntroLogo = new VisualElement { pickingMode = PickingMode.Ignore };
         _logoIntroLogo.style.position = Position.Absolute;
-        _logoIntroLogo.style.backgroundImage = titleImage.resolvedStyle.backgroundImage;
         _logoIntroLogo.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Contain);
         _logoIntroLogo.style.opacity = 0f;
         _logoIntro.Add(_logoIntroLogo);
         root.Add(_logoIntro);
 
-        _logoIntroT = 0f;
+        // Starts at the hold: the launch screen already showed the logo standing.
+        _logoIntroT = IntroPopSeconds;
         _logoIntroPlaced = false;
         _overlayOpen = true;
         InputBlocked = true;
@@ -487,6 +510,9 @@ public class CrazyPanDogUIController : MonoBehaviour
             var bound = titleImage != null ? titleImage.worldBound : Rect.zero;
             if (bound.width < 1f || float.IsNaN(bound.width)) return true;
             var local = _logoIntro.WorldToLocal(bound);
+            // Read here, not in StartLogoIntro: before the first layout pass the
+            // style is unresolved and the copy would get no image.
+            _logoIntroLogo.style.backgroundImage = titleImage.resolvedStyle.backgroundImage;
             _logoIntroLogo.style.left = local.x;
             _logoIntroLogo.style.top = local.y;
             _logoIntroLogo.style.width = local.width;
@@ -497,7 +523,7 @@ public class CrazyPanDogUIController : MonoBehaviour
             float screenH = _logoIntro.parent != null ? _logoIntro.parent.layout.height : 0f;
             _logoIntroLift = float.IsNaN(screenH) || screenH <= 0f ? 0f : screenH * 0.5f - (local.y + local.height * 0.5f);
             _logoIntroPlaced = true;
-            return true;
+            // Falls through, so the logo shows centred in this same frame.
         }
 
         if ((spacePressed || tapped) && _logoIntroT < IntroHoldUntil)
@@ -539,6 +565,7 @@ public class CrazyPanDogUIController : MonoBehaviour
         _logoIntroLogo.style.translate = new Translate(0f, _logoIntroLift * lift);
         var bg = IntroBackground; bg.a = bgAlpha;
         _logoIntro.style.backgroundColor = bg;
+        _logoIntro.style.unityBackgroundImageTintColor = new Color(1f, 1f, 1f, bgAlpha);
         return true;
     }
 
@@ -755,8 +782,9 @@ public class CrazyPanDogUIController : MonoBehaviour
         return currentSide;
     }
 
-    // Fade the title down when the attract-mode dog flies into the title's
-    // visible screen band so it never buries the player; restore as it clears.
+    // The logo used to fade whenever the attract dog flew through its band, which
+    // was nearly all the time. It now sits behind the dog in the world
+    // (TitleLogoSprite), so it only hides for the launch intro.
     void UpdateTitleFade()
     {
         if (_titleWrap == null) return;
@@ -764,22 +792,8 @@ public class CrazyPanDogUIController : MonoBehaviour
         // and takes over in the same spot when the intro ends.
         if (_logoIntro != null) { _titleWrap.style.opacity = 0f; return; }
 
-        float target = 1f;
-        if (!_gameStarted && playerController != null && Camera.main != null)
-        {
-            Vector3 worldPos = playerController.transform.position;
-            Vector3 sp = Camera.main.WorldToScreenPoint(worldPos);
-            // ny = 0 at top of screen, 1 at bottom (Unity screen Y is bottom-up).
-            float ny = 1f - sp.y / Mathf.Max(1f, Screen.height);
-            // Title visible band roughly spans the upper-third of the screen.
-            float fadeIn = Mathf.InverseLerp(0.55f, 0.45f, ny);
-            float fadeOut = Mathf.InverseLerp(0.05f, 0.15f, ny);
-            float overlap = Mathf.Min(fadeIn, fadeOut);
-            target = Mathf.Lerp(1f, 0.18f, overlap);
-        }
-
         float current = _titleWrap.resolvedStyle.opacity;
-        _titleWrap.style.opacity = Mathf.Lerp(current, target, Time.deltaTime * 10f);
+        _titleWrap.style.opacity = Mathf.Lerp(current, 1f, Time.deltaTime * 10f);
     }
 
     void OnFlipHoldStarted()
@@ -1060,6 +1074,7 @@ public class CrazyPanDogUIController : MonoBehaviour
 
         PopulateLeaderboard(_leaderboardList);
         BuildExtraControls();
+        StartTitleLogoSprite();
         StartLogoIntro();
         PlatformServices.SignIn();
 
