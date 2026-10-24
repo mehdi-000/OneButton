@@ -77,10 +77,13 @@ public class CameraFlyIn : MonoBehaviour
     // says "Oops!" and lets go, the dog tumbles down through the kitchen with
     // the camera riding along, and drops into the pan for real at the end.
     const float GullHeight = 66f;      // metres above the pan: the broken wall edge
-    const float GullIn = 1.3f, GullOops = 1.75f, GullTotal = 4.1f;
+    // Beats (s): the gull crosses in, hovers and says "Oops!", the dog falls
+    // the whole way in a still wide shot, then the camera zooms in on the pan.
+    const float GullIn = 2.4f, GullOops = 3.0f, GullFallEnd = 4.9f, GullTotal = 6.2f;
     Transform _gull;
     Label _oops;
-    float _dogX, _gullWidth;
+    float _dogX, _gullWidth, _wideCentre, _wideOrtho;
+    bool _released;
 
     void BuildGull()
     {
@@ -91,11 +94,18 @@ public class CameraFlyIn : MonoBehaviour
         sr.sprite = sprite;
         sr.flipX = true;   // the art looks left; this gull flies right
         sr.sortingOrder = 2;
-        _gullWidth = 7.5f;
+        _gullWidth = 14f;
         float scale = _gullWidth / Mathf.Max(0.01f, sprite.bounds.size.x);
         go.transform.localScale = new Vector3(scale, scale, 1f);
         _gull = go.transform;
         _dogX = _dogRb != null ? _dogRb.position.x : _dog.transform.position.x;
+
+        // One still frame that holds the whole fall: the pan at the bottom,
+        // the wall edge and the gull at the top.
+        float bottom = _endCentre - _endOrtho;
+        float top = _panY + GullHeight + 9f;
+        _wideOrtho = (top - bottom) * 0.5f;
+        _wideCentre = (top + bottom) * 0.5f;
 
         _oops = new Label("Oops!") { pickingMode = PickingMode.Ignore };
         _oops.AddToClassList("flyin-oops");
@@ -105,61 +115,68 @@ public class CameraFlyIn : MonoBehaviour
 
     void PlaceGullStory(out float centre, out float ortho)
     {
-        float wide = _endOrtho * 2.1f;
-        float gullY = _panY + GullHeight;
         float t = _t;
+        float gullY = _panY + GullHeight;
 
-        // the gull: in from the left, a beat at the drop, then off up and right
-        float halfW = wide * (Camera.main != null ? Camera.main.aspect : 0.46f);
+        // the gull: glides in from the left, hovers over the pan, then flaps off
+        float halfW = _wideOrtho * (Camera.main != null ? Camera.main.aspect : 0.46f);
         float gx = t < GullIn
-            ? Mathf.Lerp(_dogX - halfW - _gullWidth, _dogX - 0.6f, Ease3(t / GullIn))
-            : _dogX - 0.6f + (t - GullIn) * 5f + Mathf.Max(0f, t - GullOops) * 9f;
-        float gy = gullY + Mathf.Sin(t * 9f) * 0.25f + Mathf.Max(0f, t - GullOops) * 6f;
+            ? Mathf.Lerp(_dogX - halfW - _gullWidth, _dogX - 0.8f, Ease3(t / GullIn))
+            : _dogX - 0.8f + Mathf.Max(0f, t - GullOops) * Mathf.Max(0f, t - GullOops) * 4f;
+        float gy = gullY + Mathf.Sin(t * 6f) * 0.5f + Mathf.Max(0f, t - GullOops) * Mathf.Max(0f, t - GullOops) * 3f;
         if (_gull != null) _gull.position = new Vector3(gx, gy, -5f);
 
-        // the dog: hangs from the beak, then falls, tumbling, faster and faster
-        float fall = Mathf.Clamp01((t - GullOops) / (GullTotal - GullOops));
-        float dogTop = gullY - 1.6f;
-        float dogY = t < GullOops
-            ? dogTop
-            : Mathf.Lerp(dogTop, _panY + 4f, fall * fall);
-        float dogX = t < GullOops ? gx + 0.6f : _dogX;
-        if (_dogRb != null && t < GullTotal - 0.05f)
+        // the dog: hangs from the beak, then falls like a stone, tumbling
+        float hang = gullY - 2.2f;
+        if (_dogRb != null && !_released)
         {
-            _dogRb.position = new Vector2(t < GullOops ? dogX : Mathf.Lerp(gx + 0.6f, _dogX, Mathf.Clamp01((t - GullOops) * 3f)), dogY);
-            _dogRb.rotation = t < GullOops ? -8f : (t - GullOops) * 540f;
+            if (t < GullOops)
+            {
+                _dogRb.position = new Vector2(gx + 0.8f, hang + Mathf.Sin(t * 6f) * 0.5f);
+                _dogRb.rotation = -8f + Mathf.Sin(t * 3f) * 6f;
+            }
+            else
+            {
+                float f = Mathf.Clamp01((t - GullOops) / (GullFallEnd - GullOops));
+                _dogRb.position = new Vector2(Mathf.Lerp(gx + 0.8f, _dogX, Mathf.Clamp01(f * 3f)), Mathf.Lerp(hang, _panY + 5f, f * f));
+                _dogRb.rotation = (t - GullOops) * 420f;
+                if (f >= 1f) ReleaseDog();
+            }
         }
 
-        // "Oops!" pops beside the gull at the drop
+        // "Oops!" pops beside the gull as he lets go
         if (_oops != null)
         {
-            bool on = t > GullOops - 0.25f && t < GullOops + 0.9f;
+            bool on = t > GullOops - 0.35f && t < GullOops + 1.1f;
             _oops.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
             if (on && Camera.main != null && _root?.panel != null)
             {
-                Vector3 sp = Camera.main.WorldToScreenPoint(new Vector3(gx - 2.4f, gy + 2.2f, 0f));
+                Vector3 sp = Camera.main.WorldToScreenPoint(new Vector3(gx - 4f, gy + 4f, 0f));
                 Vector2 p = RuntimePanelUtils.ScreenToPanel(_root.panel, new Vector2(sp.x, Screen.height - sp.y));
                 _oops.style.left = p.x;
                 _oops.style.top = p.y;
-                float pop = Mathf.Clamp01((t - (GullOops - 0.25f)) / 0.15f);
-                float sc = Mathf.Lerp(1.5f, 1f, pop);
+                float pop = Mathf.Clamp01((t - (GullOops - 0.35f)) / 0.15f);
+                float sc = Mathf.Lerp(1.6f, 1f, pop);
                 _oops.style.scale = new Scale(new Vector3(sc, sc, 1f));
             }
         }
 
-        // the camera: holds on the wall edge, then rides the dog down and
-        // settles on the resting frame as he reaches the pan
-        if (t < GullOops)
-        {
-            centre = gullY - wide * 0.15f;
-            ortho = wide;
-        }
-        else
-        {
-            float k = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.7f, 1f, fall));
-            centre = Mathf.Lerp(Mathf.Min(gullY - wide * 0.15f, dogY), _endCentre, k);
-            ortho = Mathf.Lerp(wide, _endOrtho, k);
-        }
+        // the camera stays wide and still for the whole story, then zooms in
+        // on the pan once the dog is down
+        float z = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(GullFallEnd - 0.3f, GullTotal, t));
+        ortho = Mathf.Exp(Mathf.Lerp(Mathf.Log(_wideOrtho), Mathf.Log(_endOrtho), z));
+        // keep the pan's bottom edge where it is while zooming
+        float bottom = _endCentre - _endOrtho;
+        centre = bottom + ortho;
+    }
+
+    void ReleaseDog()
+    {
+        if (_released || _dogRb == null) return;
+        _released = true;
+        _dogRb.rotation = Mathf.Round(_dogRb.rotation / 360f) * 360f;
+        _dogRb.bodyType = RigidbodyType2D.Dynamic;
+        _dogRb.linearVelocity = new Vector2(0f, -16f);
     }
 
     static float Ease3(float u) => 1f - Mathf.Pow(1f - Mathf.Clamp01(u), 3f);
@@ -237,7 +254,7 @@ public class CameraFlyIn : MonoBehaviour
         {
             var l = _marks[i];
             Vector3 sp = cam.WorldToScreenPoint(new Vector3(0f, _panY + Marks[i], 0f));
-            bool on = sp.y > -40f && sp.y < Screen.height + 40f && (_variant != 3 || Marks[i] < 60);
+            bool on = sp.y > -40f && sp.y < Screen.height + 40f && _variant != 3;
             l.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
             if (!on) continue;
             Vector2 p = RuntimePanelUtils.ScreenToPanel(_root.panel, new Vector2(0f, Screen.height - sp.y));
@@ -254,7 +271,8 @@ public class CameraFlyIn : MonoBehaviour
         _oops?.RemoveFromHierarchy();
         if (_gull != null) StartCoroutine(GullOff());
 
-        if ((_variant == 2 || _variant == 3) && _dogRb != null)
+        if (_variant == 3) ReleaseDog();
+        else if (_variant == 2 && _dogRb != null)
         {
             // Let him drop the last bit into the pan for real.
             _dogRb.rotation = Mathf.Round(_dogRb.rotation / 360f) * 360f;
@@ -262,7 +280,15 @@ public class CameraFlyIn : MonoBehaviour
             _dogRb.linearVelocity = new Vector2(0f, -18f);
         }
 
-        if (_startScreen != null) StartCoroutine(PopTitle());
+        if (_variant == 3 && _startScreen != null)
+        {
+            // The launch intro's own hand-over: the logo pops big in the
+            // middle and glides up into its spot, the rest fades in under it.
+            _startScreen.style.opacity = StyleKeyword.Null;
+            GetComponent<CrazyPanDogUIController>()?.PlayLogoOverScene();
+            if (_gull == null) Destroy(this);
+        }
+        else if (_startScreen != null) StartCoroutine(PopTitle());
         else if (_gull == null) Destroy(this);
     }
 

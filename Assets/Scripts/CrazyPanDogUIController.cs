@@ -475,6 +475,21 @@ public class CrazyPanDogUIController : MonoBehaviour
     /// own — it pops in big over a plum screen, holds, then shrinks into its
     /// title spot while the screen clears. A tap skips ahead to the hand-over.
     /// </summary>
+    bool _logoIntroOverScene;
+
+    /// <summary>
+    /// After the opening fly-in: the same logo hand-over as the launch intro
+    /// (pop big in the middle, hold, glide up into the title spot), played
+    /// over the scene instead of over the ray backdrop.
+    /// </summary>
+    public void PlayLogoOverScene()
+    {
+        s_logoIntroPlayed = false;
+        _logoIntroOverScene = true;
+        StartLogoIntro();
+        _logoIntroT = 0f;
+    }
+
     void StartLogoIntro()
     {
         if (s_logoIntroPlayed || _logoIntro != null) return;
@@ -572,6 +587,7 @@ public class CrazyPanDogUIController : MonoBehaviour
         _logoIntroLogo.style.scale = new Scale(new Vector2(scale, scale));
         _logoIntroLogo.style.rotate = new Rotate(Angle.Degrees(tilt));
         _logoIntroLogo.style.translate = new Translate(0f, _logoIntroLift * lift);
+        if (_logoIntroOverScene) bgAlpha = 0f;
         var bg = IntroBackground; bg.a = bgAlpha;
         _logoIntro.style.backgroundColor = bg;
         _logoIntro.style.unityBackgroundImageTintColor = new Color(1f, 1f, 1f, bgAlpha);
@@ -587,6 +603,7 @@ public class CrazyPanDogUIController : MonoBehaviour
         InputBlocked = false;
         _overlayClosedFrame = Time.frameCount;   // the skipping tap must not also start a run
         if (_titleWrap != null) _titleWrap.style.opacity = 1f;
+        _logoIntroOverScene = false;
     }
 
     static float EaseOutBackCurve(float x)
