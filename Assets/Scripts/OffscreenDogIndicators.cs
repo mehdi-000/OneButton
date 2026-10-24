@@ -249,10 +249,13 @@ public class OffscreenDogIndicators : MonoBehaviour
 
         bool above = sp.y > screenH;
         m.Shown = true;
-        // The tab hangs from the edge of the safe area: right under the notch
-        // at the top, right above the home bar at the bottom.
+        // The tab hangs from the very edge of the screen and reaches past the
+        // notch (or the home bar): its padding grows by the unsafe strip, so
+        // the content starts just below the notch while the tab itself is
+        // clearly glued to the top.
         var safe = Screen.safeArea;
-        float edgeY = above ? safe.yMax : safe.yMin;
+        float edgeY = above ? screenH : 0f;
+        float insetPx = above ? screenH - safe.yMax : safe.yMin;
         m.ScreenY = edgeY;
         m.Root.RemoveFromClassList("hidden");
 
@@ -280,6 +283,9 @@ public class OffscreenDogIndicators : MonoBehaviour
         m.Root.style.translate = new Translate(
             Length.Percent(-50f), Length.Percent(above ? 0f : -100f));
         m.Root.EnableInClassList("dog-marker--below", !above);
+        float insetPanel = insetPx * _root.worldBound.height / Mathf.Max(1f, screenH);
+        if (above) { m.Root.style.paddingTop = 8f + insetPanel; m.Root.style.paddingBottom = StyleKeyword.Null; }
+        else { m.Root.style.paddingBottom = 8f + insetPanel; m.Root.style.paddingTop = StyleKeyword.Null; }
 
         m.Arrow.text = above ? "▲" : "▼";
         m.Root.style.backgroundColor = tint;
