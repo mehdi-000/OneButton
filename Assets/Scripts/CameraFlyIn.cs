@@ -97,11 +97,12 @@ public class CameraFlyIn : MonoBehaviour
     Stage _stage;
     Transform _gull;
     Label _oops;
-    float _dogX, _gullWidth;
+    float _dogX, _centreX, _gullWidth;
     float _baseFixed, _savedGravity;
     RigidbodyInterpolation2D _savedInterpolation;
     Vector3 _dogCentreOffset;          // body centre relative to the dog's pivot, upright
     float _pivotAboveFeet;             // dog's pivot above the bottom of his colliders, upright
+    RigidbodyConstraints2D _savedConstraints;
     float _fallFromY, _fallFromRot;
     OpeningLogoBuild _build;
     TitleLogoSprite _logo;
@@ -127,7 +128,7 @@ public class CameraFlyIn : MonoBehaviour
         _dogRb.interpolation = RigidbodyInterpolation2D.None;
         _dogRb.rotation = 0f;
         _dog.transform.rotation = Quaternion.identity;
-        _dogX = _dogRb.position.x;
+        _dogX = _centreX = _dogRb.position.x;
 
         SpriteRenderer body = null;
         foreach (var r in _dog.GetComponentsInChildren<SpriteRenderer>())
@@ -138,6 +139,7 @@ public class CameraFlyIn : MonoBehaviour
         foreach (var c in _dog.GetComponentsInChildren<Collider2D>())
             if (!c.isTrigger) feet = Mathf.Min(feet, c.bounds.min.y);
         _pivotAboveFeet = _dog.transform.position.y - feet;
+        _savedConstraints = _dogRb.constraints;
 
         var sprite = Resources.Load<Sprite>("Opening/Gull");
         if (sprite != null)
@@ -318,16 +320,29 @@ public class CameraFlyIn : MonoBehaviour
         if (_showT >= OpeningLogoBuild.SwapAt || _build == null) Drop();
     }
 
-    // The logo's dog takes over; time runs again and he falls back into the
-    // pan, turning upright on the way.
+    // The logo's dog takes over; time runs again and he kicks off it in a
+    // backflip that carries him back to the middle of the pan, butt first.
+    const float FlipKick = 4f;         // upward speed of the kick-off, world units/s
+
     void Drop()
     {
         _stage = Stage.Drop;
         _dropAt = Time.unscaledTime;
         ShowTitle();
+        _dog.SetSpawnX(_centreX);
         float g = Mathf.Abs(Physics2D.gravity.y) * Mathf.Max(0.1f, _dogRb.gravityScale);
-        float fallTime = Mathf.Sqrt(2f * Mathf.Max(0.3f, _dogRb.position.y - LandingPivotY()) / g);
-        _dogRb.angularVelocity = -Mathf.DeltaAngle(0f, _dogRb.rotation) / fallTime;
+        float drop = Mathf.Max(0.3f, _dogRb.position.y - LandingPivotY());
+        float airTime = (FlipKick + Mathf.Sqrt(FlipKick * FlipKick + 2f * g * drop)) / g;
+        // The dog is locked to vertical motion in the game; the flip needs the sideways
+        // move, so the lock is lifted until he is back in the pan.
+        _dogRb.constraints &= ~RigidbodyConstraints2D.FreezePositionX;
+        // He turns about his centre of mass, so that is what has to arrive
+        // over the middle (where it sits when he stands upright there).
+        float comX = _dogRb.worldCenterOfMass.x;
+        _dogRb.linearVelocity = new Vector2((_centreX + _dogRb.centerOfMass.x - comX) / airTime, FlipKick);
+        // one full turn, rolling the way he travels, that ends upright
+        float end = _centreX < comX ? 360f : -360f;
+        _dogRb.angularVelocity = (end - Mathf.DeltaAngle(0f, _dogRb.rotation)) / airTime;
         StartCoroutine(EaseTimeBack());
     }
 
@@ -365,6 +380,7 @@ public class CameraFlyIn : MonoBehaviour
         _dog.ScriptedMotion = false;
         _dogRb.gravityScale = _savedGravity;
         _dogRb.interpolation = _savedInterpolation;
+        _dogRb.constraints = _savedConstraints;
         _dog.ResetSessionScores();
     }
 
@@ -372,9 +388,9 @@ public class CameraFlyIn : MonoBehaviour
     void SkipGull()
     {
         SetTimeScale(1f);
+        _dog.SetSpawnX(_centreX);
         if (_stage == Stage.Carry)
         {
-            _dog.SetSpawnX(_dogRb.position.x);
             _dogRb.bodyType = RigidbodyType2D.Dynamic;
             _dogRb.linearVelocity = Vector2.zero;
             _dogRb.angularVelocity = 0f;
@@ -611,6 +627,7 @@ public class CameraFlyIn : MonoBehaviour
         {
             _dogRb.gravityScale = _savedGravity;
             _dogRb.interpolation = _savedInterpolation;
+            _dogRb.constraints = _savedConstraints;
             if (_dogRb.bodyType != RigidbodyType2D.Dynamic) _dogRb.bodyType = RigidbodyType2D.Dynamic;
             CameraHeightZoom.MinOrtho = 0f;
         }
