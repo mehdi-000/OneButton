@@ -190,6 +190,7 @@ public class PlayerController : MonoBehaviour
         // At the fall-speed cap the dog moves about a unit per physics step;
         // discrete detection let it tunnel through the pan and fall forever.
         _rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
+        KitchenFloor.Ensure(playSurfaceCollider);
         _defaultGravity = _rb.gravityScale;
         _spawnLocalPosition = transform.localPosition;
 
@@ -398,6 +399,7 @@ public class PlayerController : MonoBehaviour
 
     void OnCollisionEnter2D(Collision2D col)
     {
+        if (!_fallen && col.collider.GetComponent<KitchenFloor>() != null) { HitFloor(); return; }
         if (_fallen || col.collider.GetComponent<bounce>() == null) return;
         _onTrampoline = true;
         ClearHighAlt();
@@ -514,8 +516,9 @@ public class PlayerController : MonoBehaviour
     /// </summary>
     bool FellThroughSurface()
     {
-        if (AttractMode || playSurfaceCollider == null) return false;
-        if (CurrentReferenceY() > playSurfaceCollider.bounds.min.y - 1f) return false;
+        if (playSurfaceCollider == null) return false;
+        if (CurrentReferenceY() > playSurfaceCollider.bounds.min.y - 12f) return false;
+        if (AttractMode || ForgiveLandings || !CrazyPanDogUIController.GameStarted) { HitFloor(); return true; }
 
         GameplayEventBus.RaiseTrampolineLanding(new TrampolineLandingInfo
         {
@@ -530,6 +533,38 @@ public class PlayerController : MonoBehaviour
         });
         FallOff();
         return true;
+    }
+
+    /// <summary>
+    /// Missed the pan and splatted on the counter. In a run that is a crash
+    /// like any bad landing; on the title screen and during the guided
+    /// tutorial the dog is simply put back over the pan to try again.
+    /// </summary>
+    void HitFloor()
+    {
+        if (AttractMode || ForgiveLandings || !CrazyPanDogUIController.GameStarted)
+        {
+            RecenterToSpawn();
+            float panTop = playSurfaceCollider != null ? playSurfaceCollider.bounds.max.y : _rb.position.y;
+            _rb.position = new Vector2(_rb.position.x, panTop + 6f);
+            _rb.linearVelocity = Vector2.zero;
+            _rb.angularVelocity = 0f;
+            _rb.SetRotation(0f);
+            return;
+        }
+
+        GameplayEventBus.RaiseTrampolineLanding(new TrampolineLandingInfo
+        {
+            Dog = this,
+            JumpHeight = Mathf.Max(0f, _peakY - _baselineY),
+            CompletedFullFlips = Mathf.FloorToInt(_airSpinDegrees / 330f),
+            LandingAngleDegreesFromUpright = AngleFromUpright(),
+            WasCleanLanding = false,
+            WasPerfectLanding = false,
+            WorldPosition = transform.position,
+            PeakWorldY = _peakY,
+        });
+        FallOff();
     }
 
     void FallOff()

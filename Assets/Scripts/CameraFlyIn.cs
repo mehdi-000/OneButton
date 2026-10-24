@@ -91,7 +91,7 @@ public class CameraFlyIn : MonoBehaviour
         sr.sprite = sprite;
         sr.flipX = true;   // the art looks left; this gull flies right
         sr.sortingOrder = 2;
-        _gullWidth = 6.5f;
+        _gullWidth = 7.5f;
         float scale = _gullWidth / Mathf.Max(0.01f, sprite.bounds.size.x);
         go.transform.localScale = new Vector3(scale, scale, 1f);
         _gull = go.transform;
@@ -105,7 +105,7 @@ public class CameraFlyIn : MonoBehaviour
 
     void PlaceGullStory(out float centre, out float ortho)
     {
-        float wide = _endOrtho * 1.45f;
+        float wide = _endOrtho * 2.1f;
         float gullY = _panY + GullHeight;
         float t = _t;
 
