@@ -4,10 +4,10 @@ using UnityEngine;
 /// <summary>
 /// The end of the gull opening: the dog hangs at the top of his bounce in
 /// exactly the pose of the logo's own dog, and the logo assembles around him.
-/// CRAZY, PAN and DOG bang in one after another (huge, squeeze small, spring
-/// to size), the yellow streak swooshes out with them, then a little comet
-/// runs up the streak and drops the three stars one by one, leaving a trail
-/// of twinkling glitter. Finally the logo's dog takes over from the real one.
+/// CRAZY, PAN and DOG slam down from above one after another, squash on
+/// impact and kick up little dust puffs; the yellow streak swooshes out with
+/// CRAZY; then the three stars pop on, pip-pip-pip. Finally the logo's dog
+/// takes over from the real one.
 ///
 /// Built from pieces of Title.png (Resources/Opening/Logo) as children of the
 /// <see cref="TitleLogoSprite"/>, so every piece sits exactly where the title
@@ -20,23 +20,26 @@ public class OpeningLogoBuild : MonoBehaviour
     const string Folder = "Opening/Logo/";
 
     // Seconds after the dog reaches the top (scaled time, so slow motion applies).
-    static readonly (string name, float at)[] Bangs = { ("crazy", 0.1f), ("pan", 0.32f), ("dogword", 0.54f) };
-    const float BangSeconds = 0.45f;
+    static readonly (string name, float at)[] Slams = { ("crazy", 0.1f), ("pan", 0.26f), ("dogword", 0.42f) };
+    const float SlamSeconds = 0.42f;
+    const float SlamFall = 0.3f;          // share of the slam spent falling, the rest squashing back
+    const float SlamHeight = 170f;        // phone pixels above its place where a word starts
     const float StreakFrom = 0.08f, StreakTo = 0.4f;
-    const float CometFrom = 0.65f;
-    static readonly float[] StarAt = { 0.85f, 1.02f, 1.19f };
-    public const float SwapAt = 2.2f;
+    static readonly float[] StarAt = { 0.72f, 0.84f, 0.96f };
+    const float StarPopSeconds = 0.28f;
+    public const float SwapAt = 1.7f;
 
     // The logo's own dog: centre of its body and its tilt (clockwise from upright).
     static readonly Vector2 LogoDogPx = new Vector2(793.9f, 434.3f);
     const float LogoDogTilt = 40.2f;
 
-    // Where each piece's crop sits in Title.png, and the point it pops around.
+    // Where each piece's crop sits in Title.png, and the point it pops around
+    // (for the words: the middle of their bottom edge, where they land).
     static readonly Dictionary<string, (Vector2 crop, Vector2 pivot)> Layout = new()
     {
-        { "crazy", (new Vector2(29, 18), new Vector2(281, 148)) },
-        { "pan", (new Vector2(46, 214), new Vector2(360, 427)) },
-        { "dogword", (new Vector2(18, 232), new Vector2(371, 761)) },
+        { "crazy", (new Vector2(29, 18), new Vector2(280, 245)) },
+        { "pan", (new Vector2(46, 214), new Vector2(358, 590)) },
+        { "dogword", (new Vector2(18, 232), new Vector2(371, 935)) },
         { "streak", (new Vector2(878, 134), new Vector2(1021, 322)) },
         { "star1", (new Vector2(911, 65), new Vector2(971, 125)) },
         { "star2", (new Vector2(973, 436), new Vector2(1006, 482)) },
@@ -46,7 +49,6 @@ public class OpeningLogoBuild : MonoBehaviour
 
     // The streak, from its tail at the bottom to its head next to star 1.
     static readonly Vector2 StreakTail = new Vector2(1021, 322), StreakCtrl = new Vector2(999, 209), StreakHead = new Vector2(884, 141);
-    static readonly string[] Colours = { "gold", "cream", "light", "orange" };
 
     // Mock sizes were phone pixels; one phone pixel is ~4 logo pixels.
     const float PhonePx = TexW / 258f;
@@ -54,9 +56,8 @@ public class OpeningLogoBuild : MonoBehaviour
     readonly Dictionary<string, Transform> _pivots = new();
     Transform _streakStretch;
     readonly List<Transform> _streakSparks = new();
-    readonly List<(Transform t, SpriteRenderer r)> _trail = new();
-    Transform _head;
-    SpriteRenderer _headRenderer;
+    readonly List<Transform>[] _puffs = { new(), new(), new() };
+    readonly Dictionary<string, Vector3> _rest = new();
     Material _material;
 
     /// <summary>World position and z rotation the real dog needs to cover the logo's dog.</summary>
@@ -95,7 +96,7 @@ public class OpeningLogoBuild : MonoBehaviour
 
     void Build()
     {
-        // Depth order inside the logo: words, then streak, stars, glitter, comet.
+        // Depth order inside the logo: words, then streak, stars, dust and glitter.
         // Everything stays far behind the dog (z -5).
         foreach (var kv in Layout)
         {
@@ -104,6 +105,7 @@ public class OpeningLogoBuild : MonoBehaviour
             pivot.SetParent(transform, false);
             pivot.localPosition = Local(kv.Value.pivot, z);
             _pivots[kv.Key] = pivot;
+            _rest[kv.Key] = pivot.localPosition;
 
             Transform holder = pivot;
             if (kv.Key == "streak")
@@ -131,13 +133,9 @@ public class OpeningLogoBuild : MonoBehaviour
 
         for (int k = 0; k < 6; k++)
             _streakSparks.Add(MakeRenderer("spark_" + (k % 2 == 1 ? "cream" : "gold"), transform, "streak-spark").transform);
-        for (int k = 0; k < 34; k++)
-        {
-            var sr = MakeRenderer(k % 2 == 1 ? "spark_" + Colours[k % 4] : "dot_" + Colours[(k + 2) % 4], transform, "trail");
-            _trail.Add((sr.transform, sr));
-        }
-        _headRenderer = MakeRenderer("spark_cream", transform, "comet");
-        _head = _headRenderer.transform;
+        for (int w = 0; w < _puffs.Length; w++)
+            for (int k = 0; k < 5; k++)
+                _puffs[w].Add(MakeRenderer("dot_cream", transform, "dust").transform);
     }
 
     // ── easing, as in the mock ──
@@ -150,31 +148,6 @@ public class OpeningLogoBuild : MonoBehaviour
     {
         float a = (1f - u) * (1f - u), b = 2f * u * (1f - u), c = u * u;
         return a * StreakTail + b * StreakCtrl + c * StreakHead;
-    }
-
-    static Vector2 Star(int i) => Layout["star" + (i + 1)].pivot;
-
-    /// <summary>The comet's position in logo pixels, or null when it is not out.</summary>
-    static Vector2? CometAt(float t)
-    {
-        if (t < CometFrom) return null;
-        if (t < StarAt[0])
-        {
-            // up the streak, then a little hop onto star 1
-            float u = Seg(t, CometFrom, StarAt[0]);
-            if (u < 0.7f) return StreakPoint(Sm(u / 0.7f));
-            float v = Sm((u - 0.7f) / 0.3f);
-            Vector2 a = StreakPoint(1f), s = Star(0);
-            return new Vector2(Mathf.Lerp(a.x, s.x, v), Mathf.Lerp(a.y, s.y, v) - Mathf.Sin(v * Mathf.PI) * 8f * PhonePx);
-        }
-        for (int i = 1; i < 3; i++)
-            if (t < StarAt[i])
-            {
-                float v = Sm(Seg(t, StarAt[i - 1], StarAt[i]));
-                Vector2 a = Star(i - 1), b = Star(i);
-                return new Vector2(Mathf.Lerp(a.x, b.x, v) + Mathf.Sin(v * Mathf.PI) * 26f * PhonePx, Mathf.Lerp(a.y, b.y, v));
-            }
-        return null;
     }
 
     void Place(Transform t, Vector2 px, float z, float sizePhonePx, float alpha, float rotCw, float scale = 1f)
@@ -197,17 +170,29 @@ public class OpeningLogoBuild : MonoBehaviour
     /// <summary>Lay out every piece for <paramref name="t"/> seconds after the dog reached the top.</summary>
     public void Tick(float t)
     {
-        foreach (var (name, at) in Bangs)
+        // the words drop like stamps, squash flat on impact and spring back, dust puffing out to the sides
+        for (int w = 0; w < Slams.Length; w++)
         {
+            var (name, at) = Slams[w];
             var p = _pivots[name];
             Show(p, t >= at);
-            float u = Seg(t, at, at + BangSeconds);
-            float k = u < 0.35f ? Mathf.Lerp(2.2f, 0.82f, Sm(u / 0.35f))
-                : u < 0.7f ? Mathf.Lerp(0.82f, 1.08f, Sm((u - 0.35f) / 0.35f))
-                : Mathf.Lerp(1.08f, 1f, Sm((u - 0.7f) / 0.3f));
-            float rot = u < 0.35f ? Mathf.Lerp(-10f, 3f, u / 0.35f) : Mathf.Lerp(3f, 0f, Seg(u, 0.35f, 1f));
-            p.localScale = new Vector3(k, k, 1f);
-            p.localRotation = Quaternion.Euler(0f, 0f, -rot);
+            float u = Seg(t, at, at + SlamSeconds);
+            float fall = Seg(u, 0f, SlamFall), squash = Seg(u, SlamFall, 1f);
+            float sx = fall < 1f ? 0.85f : Mathf.LerpUnclamped(1.3f, 1f, Back(squash, 2.2f));
+            float sy = fall < 1f ? 1.2f : Mathf.LerpUnclamped(0.7f, 1f, Back(squash, 2.2f));
+            p.localPosition = _rest[name] + Vector3.up * (SlamHeight * PhonePx / 100f * (1f - fall * fall));
+            p.localScale = new Vector3(sx, sy, 1f);
+
+            Vector2 foot = Layout[name].pivot;
+            float hit = at + SlamSeconds * SlamFall;
+            float pu = Seg(t, hit, hit + 0.45f);
+            bool on = pu > 0f && pu < 1f;
+            for (int k = 0; k < _puffs[w].Count; k++)
+            {
+                float side = k - 2f;
+                var pt = foot + new Vector2(side * 26f + side * 22f * pu, -4f - pu * 12f - Mathf.Abs(side) * 3f) * PhonePx;
+                Place(_puffs[w][k], pt, -0.06f, 20f, on ? Mathf.Sqrt(1f - pu) : 0f, 0f, Mathf.Lerp(0.7f, 1.3f, pu));
+            }
         }
 
         // the streak grows out of its tail together with CRAZY, then gives a little kick
@@ -224,30 +209,16 @@ public class OpeningLogoBuild : MonoBehaviour
             Place(_streakSparks[k], pt, -0.06f, 12f, t >= StreakFrom && life < 1f ? 1f - life : 0f, t * 300f + k * 40f, Mathf.Lerp(1.1f, 0.4f, life));
         }
 
-        // stars pop where the comet drops them
+        // the stars pop on one after another: pip, pip, pip
         for (int i = 0; i < 3; i++)
         {
             var p = _pivots["star" + (i + 1)];
             Show(p, t >= StarAt[i]);
-            float u = Seg(t, StarAt[i], StarAt[i] + 0.5f);
-            float k = u < 0.3f ? Mathf.Lerp(0f, 1.4f, Sm(u / 0.3f)) : Mathf.LerpUnclamped(1.4f, 1f, Back(Seg(u, 0.3f, 1f)));
+            float u = Seg(t, StarAt[i], StarAt[i] + StarPopSeconds);
+            float k = u < 0.45f ? Mathf.Lerp(0f, 1.45f, 1f - Mathf.Pow(1f - u / 0.45f, 3f))
+                : Mathf.LerpUnclamped(1.45f, 1f, Back(Seg(u, 0.45f, 1f), 2.4f));
             p.localScale = new Vector3(k, k, 1f);
-        }
-
-        var head = CometAt(t);
-        if (head.HasValue) Place(_head, head.Value, -0.08f, 22f, 1f, t * 400f, 1f + 0.15f * Mathf.Sin(t * 40f));
-        else _headRenderer.enabled = false;
-
-        // the trail: dropped along the comet's route, each speck twinkles on its own beat and sinks
-        for (int k = 0; k < _trail.Count; k++)
-        {
-            float born = CometFrom + (float)k / _trail.Count * (StarAt[2] - CometFrom);
-            float age = t - born, life = 0.9f + Rnd(k, 7) * 0.5f;
-            var p0 = CometAt(born);
-            if (age < 0f || age > life || !p0.HasValue) { _trail[k].r.enabled = false; continue; }
-            float tw = 0.5f + 0.5f * Mathf.Sin(age * (10f + Rnd(k, 8) * 8f) + k);
-            Vector2 pt = p0.Value + new Vector2((Rnd(k, 9) - 0.5f) * 12f, (Rnd(k, 10) - 0.5f) * 8f + age * 14f) * PhonePx;
-            Place(_trail[k].t, pt, -0.07f, k % 2 == 1 ? 14f : 9f, Mathf.Clamp01((life - age) / 0.3f), age * 90f + k * 20f, Mathf.Lerp(0.3f, 1f, tw));
+            p.localRotation = Quaternion.Euler(0f, 0f, Mathf.Lerp(25f, 0f, Sm(u)));
         }
 
         Show(_pivots["dog"], t >= SwapAt);
