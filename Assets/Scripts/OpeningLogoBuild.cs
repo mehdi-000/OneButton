@@ -5,7 +5,7 @@ using UnityEngine;
 /// The end of the gull opening: the dog hangs at the top of his bounce in
 /// exactly the pose of the logo's own dog, and the logo assembles around him.
 /// CRAZY, PAN and DOG slam down from above one after another, squash on
-/// impact and kick up little dust puffs; the yellow streak swooshes out with
+/// impact and throw little stars out to the sides; the yellow streak swooshes out with
 /// CRAZY; then the three stars pop on, pip-pip-pip. Finally the logo's dog
 /// takes over from the real one.
 ///
@@ -56,7 +56,8 @@ public class OpeningLogoBuild : MonoBehaviour
     readonly Dictionary<string, Transform> _pivots = new();
     Transform _streakStretch;
     readonly List<Transform> _streakSparks = new();
-    readonly List<Transform>[] _puffs = { new(), new(), new() };
+    readonly List<Transform>[] _impactStars = { new(), new(), new() };
+    static readonly string[] StarColours = { "gold", "cream", "light", "orange" };
     readonly Dictionary<string, Vector3> _rest = new();
     Material _material;
 
@@ -133,9 +134,9 @@ public class OpeningLogoBuild : MonoBehaviour
 
         for (int k = 0; k < 6; k++)
             _streakSparks.Add(MakeRenderer("spark_" + (k % 2 == 1 ? "cream" : "gold"), transform, "streak-spark").transform);
-        for (int w = 0; w < _puffs.Length; w++)
+        for (int w = 0; w < _impactStars.Length; w++)
             for (int k = 0; k < 5; k++)
-                _puffs[w].Add(MakeRenderer("dot_cream", transform, "dust").transform);
+                _impactStars[w].Add(MakeRenderer("spark_" + StarColours[(w + k) % StarColours.Length], transform, "impact-star").transform);
     }
 
     // ── easing, as in the mock ──
@@ -170,7 +171,7 @@ public class OpeningLogoBuild : MonoBehaviour
     /// <summary>Lay out every piece for <paramref name="t"/> seconds after the dog reached the top.</summary>
     public void Tick(float t)
     {
-        // the words drop like stamps, squash flat on impact and spring back, dust puffing out to the sides
+        // the words drop like stamps, squash flat on impact and spring back, little stars flying out to the sides
         for (int w = 0; w < Slams.Length; w++)
         {
             var (name, at) = Slams[w];
@@ -187,11 +188,14 @@ public class OpeningLogoBuild : MonoBehaviour
             float hit = at + SlamSeconds * SlamFall;
             float pu = Seg(t, hit, hit + 0.45f);
             bool on = pu > 0f && pu < 1f;
-            for (int k = 0; k < _puffs[w].Count; k++)
+            for (int k = 0; k < _impactStars[w].Count; k++)
             {
+                // out of both ends of the word, a little arc up and down, spinning, shrinking away
                 float side = k - 2f;
-                var pt = foot + new Vector2(side * 26f + side * 22f * pu, -4f - pu * 12f - Mathf.Abs(side) * 3f) * PhonePx;
-                Place(_puffs[w][k], pt, -0.06f, 20f, on ? Mathf.Sqrt(1f - pu) : 0f, 0f, Mathf.Lerp(0.7f, 1.3f, pu));
+                float dir = side == 0f ? (w % 2 == 0 ? 1f : -1f) : Mathf.Sign(side);
+                float spread = (34f + Mathf.Abs(side) * 16f) * (1f - Mathf.Pow(1f - pu, 3f));
+                var pt = foot + new Vector2(dir * (40f + Mathf.Abs(side) * 10f) + dir * spread, -8f - Mathf.Sin(pu * Mathf.PI) * (14f + Mathf.Abs(side) * 6f) + pu * pu * 10f) * PhonePx;
+                Place(_impactStars[w][k], pt, -0.06f, side == 0f ? 24f : 18f, on ? 1f - pu * pu : 0f, dir * pu * 360f, Mathf.Lerp(1.1f, 0.4f, pu));
             }
         }
 
