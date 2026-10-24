@@ -81,13 +81,14 @@ public class CameraFlyIn : MonoBehaviour
     // the whole way in a still wide shot, then the camera zooms in on the pan.
     // The zoom happens during the last part of the fall, so the dog lands
     // in the final frame and the logo pops at that very moment.
-    const float GullIn = 2.4f, GullOops = 3.0f, GullFallEnd = 5.0f, GullTotal = 5.05f, GullCameraHandOver = 3.3f;
+    const float GullIn = 2.4f, GullOops = 3.0f, GullFallEnd = 5.0f, GullTotal = 5.05f;
+    float _camFollow; bool _camFollowInit;
+    float TrackOrtho => _wideOrtho * 0.6f;   // wider than the first version, close enough to feel the pan
     Transform _gull;
     Label _oops;
     float _dogX, _gullWidth, _wideCentre, _wideOrtho;
     bool _released, _impacted;
     float _fallClock, _releasedAt, _baseFixed;
-    const float SlowFrom = 0.78f, SlowScale = 0.3f;
 
     void SetTimeScale(float s)
     {
@@ -131,7 +132,8 @@ public class CameraFlyIn : MonoBehaviour
         float gullY = _panY + GullHeight;
 
         // the gull: glides in from the left, hovers over the pan, then flaps off
-        float halfW = _wideOrtho * (Camera.main != null ? Camera.main.aspect : 0.46f);
+        float track = TrackOrtho;
+        float halfW = track * (Camera.main != null ? Camera.main.aspect : 0.46f);
         float gx = t < GullIn
             ? Mathf.Lerp(_dogX - halfW - _gullWidth, _dogX - 0.8f, Ease3(t / GullIn))
             : _dogX - 0.8f + Mathf.Max(0f, t - GullOops) * Mathf.Max(0f, t - GullOops) * 4f;
@@ -149,13 +151,7 @@ public class CameraFlyIn : MonoBehaviour
             }
             else
             {
-                // The fall runs on its own clock: full speed most of the way,
-                // then slow motion for the last stretch above the pan, with
-                // the whole world (and the camera) slowed down with it.
-                float fPrev = Mathf.Clamp01(_fallClock / (GullFallEnd - GullOops));
-                float slow = fPrev > SlowFrom ? SlowScale : 1f;
-                SetTimeScale(slow);
-                _fallClock += Time.unscaledDeltaTime * slow;
+                _fallClock += Time.unscaledDeltaTime;
                 float f = Mathf.Clamp01(_fallClock / (GullFallEnd - GullOops));
                 _dogRb.position = new Vector2(Mathf.Lerp(gx + 0.8f, _dogX, Mathf.Clamp01(f * 3f)), Mathf.Lerp(hang, _panY + 2f, f * f));
                 // two full turns that end butt-down, so the hand-over has no snap
@@ -181,18 +177,19 @@ public class CameraFlyIn : MonoBehaviour
             }
         }
 
-        // The camera holds the wide still shot while the gull flies in. Soon
-        // after the drop the game's own camera takes over: it frames the pan
-        // at the bottom and the falling dog at the top, so it closes in on
-        // the fall by itself and simply carries on into the title screen.
-        // A hand-over at the end of a scripted zoom was the visible seam.
-        ortho = _wideOrtho;
-        centre = _wideCentre;
-        if (t >= GullCameraHandOver && CameraHeightZoom.OverrideActive)
-        {
-            CameraHeightZoom.OverrideActive = false;
-            CameraHeightZoom.ContractSpeedOverride = 2.6f;
-        }
+        // The camera rides down with the dog (the pan of the first version,
+        // further out). Once the frame reaches the pan it stops there and
+        // closes in on the dog, in exactly the framing the game camera uses
+        // (pan at the bottom, dog at the top) — so handing over at the
+        // landing has nothing to jump to.
+        float bottom = _endCentre - _endOrtho;
+        float dogY = _dogRb != null ? _dogRb.position.y : gullY;
+        float follow = t < GullOops ? gullY - track * 0.25f : Mathf.Min(gullY - track * 0.25f, dogY + track * 0.2f);
+        _camFollow = _camFollowInit ? Mathf.Lerp(_camFollow, follow, 1f - Mathf.Exp(-9f * Time.unscaledDeltaTime)) : follow;
+        _camFollowInit = true;
+        float fitted = Mathf.Clamp((dogY + 7f - bottom) * 0.5f, _endOrtho, track);
+        ortho = _camFollow - track > bottom ? track : fitted;
+        centre = Mathf.Max(_camFollow, bottom + ortho);
     }
 
     void ReleaseDog()
@@ -224,60 +221,46 @@ public class CameraFlyIn : MonoBehaviour
 
     System.Collections.IEnumerator ImpactRoutine()
     {
-        // A beat of stillness sells the hit.
-        SetTimeScale(0f);
-        Vector2 at = Vector2.zero;
-        var cam = Camera.main;
-        if (cam != null && _root?.panel != null && _dog != null)
-        {
-            Vector3 sp = cam.WorldToScreenPoint(_dog.transform.position);
-            at = RuntimePanelUtils.ScreenToPanel(_root.panel, new Vector2(sp.x, Screen.height - sp.y));
-        }
+        // He just lands. The world then drops into slow motion while the logo
+        // pops in with a burst of stars, and eases back to speed after.
+        CameraHeightZoom.OverrideActive = false;
+        Finish();
+        SetTimeScale(0.35f);
 
-        var flash = new VisualElement { pickingMode = PickingMode.Ignore };
-        flash.AddToClassList("flyin-flash");
-        var ring = new VisualElement { pickingMode = PickingMode.Ignore };
-        ring.AddToClassList("flyin-ring");
-        _root?.Add(ring);
-        _root?.Add(flash);
         var stars = new System.Collections.Generic.List<VisualElement>();
-        for (int i = 0; i < 8; i++)
+        for (int i = 0; i < 10; i++)
         {
             var st = new VisualElement { pickingMode = PickingMode.Ignore };
             st.AddToClassList("flyin-star");
             st.generateVisualContent += CrazyPanDogUIController.DrawStar;
+            st.style.opacity = 0f;
             _root?.Add(st);
             stars.Add(st);
         }
 
-        yield return new WaitForSecondsRealtime(0.09f);
-        SetTimeScale(1f);
-        _cam.TriggerShake(0.7f, 0.35f);
-        Finish();   // the logo pops right on the hit
-
+        Vector2 c = _root != null ? new Vector2(_root.layout.width * 0.5f, _root.layout.height * 0.5f) : Vector2.zero;
         float t = 0f;
-        while (t < 0.6f)
+        while (t < 1.6f)
         {
             t += Time.unscaledDeltaTime;
-            float u = Mathf.Clamp01(t / 0.6f);
-            flash.style.opacity = Mathf.Clamp01(1f - t / 0.22f) * 0.85f;
-            float rs = Mathf.Lerp(0.2f, 3.2f, 1f - (1f - u) * (1f - u));
-            ring.style.left = at.x; ring.style.top = at.y;
-            ring.style.scale = new Scale(new Vector3(rs, rs * 0.45f, 1f));
-            ring.style.opacity = 1f - u;
+            // stars burst out of the logo as it pops (its pop peaks at ~0.3 s)
+            float u = Mathf.Clamp01((t - 0.18f) / 0.9f);
             for (int i = 0; i < stars.Count; i++)
             {
-                float a = i * Mathf.PI * 2f / stars.Count + 0.4f;
-                float r = Mathf.Lerp(10f, 150f, 1f - (1f - u) * (1f - u));
-                stars[i].style.left = at.x + Mathf.Cos(a) * r;
-                stars[i].style.top = at.y + Mathf.Sin(a) * r * 0.7f - u * 40f;
-                stars[i].style.rotate = new Rotate(u * 220f);
-                stars[i].style.opacity = 1f - u * u;
+                float a = i * Mathf.PI * 2f / stars.Count + 0.3f;
+                float r = Mathf.Lerp(40f, 190f, 1f - (1f - u) * (1f - u));
+                stars[i].style.left = c.x + Mathf.Cos(a) * r;
+                stars[i].style.top = c.y + Mathf.Sin(a) * r * 0.8f;
+                stars[i].style.rotate = new Rotate(u * 200f + i * 20f);
+                float sc = 0.6f + 0.6f * Mathf.Sin(Mathf.Min(1f, u * 1.4f) * Mathf.PI * 0.5f);
+                stars[i].style.scale = new Scale(new Vector3(sc, sc, 1f));
+                stars[i].style.opacity = u > 0f ? 1f - u * u : 0f;
             }
+            // slow motion for the first second, then ease back to full speed
+            if (t > 1.0f) SetTimeScale(Mathf.Lerp(0.35f, 1f, Mathf.Clamp01((t - 1.0f) / 0.5f)));
             yield return null;
         }
-        flash.RemoveFromHierarchy();
-        ring.RemoveFromHierarchy();
+        SetTimeScale(1f);
         foreach (var st in stars) st.RemoveFromHierarchy();
     }
 
