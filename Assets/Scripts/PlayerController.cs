@@ -181,6 +181,13 @@ public class PlayerController : MonoBehaviour
         _rb.linearVelocity = new Vector2(0f, _rb.linearVelocity.y);
     }
 
+    /// <summary>Moves the spot the dog is recentred to (the opening leaves him under the logo's dog).</summary>
+    public void SetSpawnX(float worldX)
+    {
+        var parent = transform.parent;
+        _spawnLocalPosition.x = parent != null ? parent.InverseTransformPoint(new Vector3(worldX, 0f, 0f)).x : worldX;
+    }
+
     public void ResetSessionScores()
     {
         _airSpinDegrees = 0f;
@@ -292,6 +299,8 @@ public class PlayerController : MonoBehaviour
 
     void ApplyApexHang()
     {
+        // A scripted fall (the opening) sets its own gravity and must not hang at its start.
+        if (ScriptedMotion) return;
         if (_onTrampoline || _fallen)
         {
             _rb.gravityScale = _defaultGravity;

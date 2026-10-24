@@ -126,6 +126,12 @@ public class CameraHeightZoom : MonoBehaviour
     public static float OverrideAltitude;
     /// <summary>While above zero, used instead of contractSpeed (the opening closes in faster).</summary>
     public static float ContractSpeedOverride;
+    /// <summary>Extra world units above the landing dog (the opening keeps the gull above him in frame).</summary>
+    public static float ExtraHeadroom;
+    /// <summary>While above zero, the title frame never closes in tighter than this (set by the opening, dropped when a run starts).</summary>
+    public static float MinOrtho;
+    /// <summary>Set to jump straight to the wanted frame on the next update, without smoothing (the opening's first frame).</summary>
+    public static bool SnapNext;
     float _savedYDamping = -1f;
 
     public float PanY => panTarget != null ? panTarget.position.y : 0f;
@@ -136,6 +142,13 @@ public class CameraHeightZoom : MonoBehaviour
         ortho = BaseOrthoSize;
         float pad = Mathf.Max(panBottomPadding, panBottomPaddingFraction * 2f * ortho);
         centreY = PanY - pad + ortho;
+    }
+
+    /// <summary>Centre of a frame of this size with the pan on its bottom edge, as the camera would place it.</summary>
+    public float FrameCentreFor(float ortho)
+    {
+        float pad = Mathf.Max(panBottomPadding, panBottomPaddingFraction * 2f * ortho);
+        return PanY - pad + ortho;
     }
 
     void LateUpdate()
@@ -168,6 +181,7 @@ public class CameraHeightZoom : MonoBehaviour
             _packPeak = 0f;
             _zoomLatched = false;
         }
+        else MinOrtho = 0f;
 
         // Two claims on the top of the frame, whichever reaches higher:
         // the dog about to land (hard — it must be visible), and a partial pull
@@ -200,15 +214,16 @@ public class CameraHeightZoom : MonoBehaviour
         // Rising: the led position opens the frame before the dog gets there.
         // Falling: the max() keeps the actual dog in charge, so the zoom target
         // never drops a dog that is still on screen.
-        float landingTop = Mathf.Max(landingDogY, landingLedZoom) + landingDogHeadroom;
+        float landingTop = Mathf.Max(landingDogY, landingLedZoom) + landingDogHeadroom + ExtraHeadroom;
         float top = Mathf.Max(landingTop, panY + _packPeak * packAltitudeInfluence);
 
         float wanted = Mathf.Clamp((top - bottom) * 0.5f, BaseOrthoSize, maxOrthoSize);
+        if (MinOrtho > 0f) wanted = Mathf.Max(wanted, MinOrtho);
 
         if (_zoomLatched) wanted = maxOrthoSize;
         else if (wanted >= maxOrthoSize - 0.01f) _zoomLatched = true;
 
-        if (float.IsNegativeInfinity(_ortho)) _ortho = wanted;
+        if (float.IsNegativeInfinity(_ortho) || SnapNext) _ortho = wanted;
         float speed = wanted > _ortho ? expandSpeed
             : ContractSpeedOverride > 0f ? ContractSpeedOverride : contractSpeed;
         _ortho = Mathf.Lerp(_ortho, wanted, 1f - Mathf.Exp(-speed * Time.deltaTime));
@@ -295,7 +310,12 @@ public class CameraHeightZoom : MonoBehaviour
             : positionSmoothSpeed;
         _baseFollowOffset = Vector3.Lerp(
             _baseFollowOffset, target,
-            1f - Mathf.Exp(-followSpeed * Time.deltaTime));
+            SnapNext ? 1f : 1f - Mathf.Exp(-followSpeed * Time.deltaTime));
+        if (SnapNext)
+        {
+            SnapNext = false;
+            vcam.PreviousStateIsValid = false;
+        }
 
         // Shake is applied on top and thrown away next frame, so it can never
         // become part of the camera's resting position.

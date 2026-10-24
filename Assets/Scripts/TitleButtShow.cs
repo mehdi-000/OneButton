@@ -370,7 +370,7 @@ void OnLanding(TrampolineLandingInfo info)
     }
 
     bool Showing() => _player.AttractMode && !CrazyPanDogUIController.GameStarted
-                      && !CrazyPanDogUIController.InputBlocked;
+                      && !CrazyPanDogUIController.InputBlocked && !_player.ScriptedMotion;
 
     // ── per frame ───────────────────────────────────────────────────────
 

@@ -17,6 +17,18 @@ public class TitleLogoSprite : MonoBehaviour
     SpriteRenderer _renderer;
     Camera _cam;
 
+    /// <summary>The live title logo, for the opening to build its pieces on.</summary>
+    public static TitleLogoSprite Current { get; private set; }
+
+    /// <summary>
+    /// While the opening assembles the logo from pieces (OpeningLogoBuild):
+    /// keep placing it although the title screen is still hidden, and leave
+    /// the whole picture undrawn.
+    /// </summary>
+    public bool Assembling { get; set; }
+
+    public Material Material => _renderer != null ? _renderer.sharedMaterial : null;
+
     public static TitleLogoSprite Create(VisualElement placeholder, Material material)
     {
         var go = new GameObject("TitleLogoSprite");
@@ -25,6 +37,7 @@ public class TitleLogoSprite : MonoBehaviour
         logo._renderer = go.AddComponent<SpriteRenderer>();
         if (material != null) logo._renderer.sharedMaterial = material;
         logo._renderer.enabled = false;
+        Current = logo;
         return logo;
     }
 
@@ -35,7 +48,7 @@ public class TitleLogoSprite : MonoBehaviour
         if (_cam == null) _cam = Camera.main;
         if (_cam == null || (_renderer.sprite == null && !TryMakeSprite())) return;
 
-        float alpha = EffectiveOpacity(_placeholder);
+        float alpha = Assembling ? 1f : EffectiveOpacity(_placeholder);
         Rect box = _placeholder.worldBound;
         float panelWidth = _placeholder.panel.visualTree.layout.width;
         if (alpha <= 0.001f || box.width < 1f || float.IsNaN(box.width) || panelWidth <= 0f) return;
@@ -53,7 +66,31 @@ public class TitleLogoSprite : MonoBehaviour
         transform.position = mid;
         transform.localScale = Vector3.one * ((right.x - mid.x) / _renderer.sprite.bounds.size.x);
         _renderer.color = new Color(1f, 1f, 1f, alpha);
-        _renderer.enabled = true;
+        _renderer.enabled = !Assembling;
+    }
+
+    /// <summary>
+    /// Where a pixel of the logo image shows on screen, as a viewport point
+    /// (0..1, y up). Independent of the camera: the logo is laid out by the UI.
+    /// </summary>
+    public bool TryImagePixelToViewport(Vector2 px, Vector2 imageSize, out Vector2 viewport)
+    {
+        viewport = default;
+        if (_placeholder == null || _placeholder.panel == null) return false;
+        Rect box = _placeholder.worldBound;
+        var panel = _placeholder.panel.visualTree.layout;
+        if (box.width < 1f || float.IsNaN(box.width) || panel.width <= 0f || panel.height <= 0f) return false;
+        // The element scales its image to fit: the limiting side fills the box, centred.
+        float fit = Mathf.Min(box.width / imageSize.x, box.height / imageSize.y);
+        float x = box.center.x + (px.x - imageSize.x * 0.5f) * fit;
+        float y = box.center.y + (px.y - imageSize.y * 0.5f) * fit;
+        viewport = new Vector2(x / panel.width, 1f - y / panel.height);
+        return true;
+    }
+
+    void OnDestroy()
+    {
+        if (Current == this) Current = null;
     }
 
     bool TryMakeSprite()
