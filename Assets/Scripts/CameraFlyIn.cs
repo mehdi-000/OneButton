@@ -272,13 +272,13 @@ public class CameraFlyIn : MonoBehaviour
     }
 
     // Two turns spread over the height of the fall, so he arrives butt-down
-    // however fast the game lets him fall.
+    // however fast the game lets him fall. Same way round as the player spins him.
     void UpdateTumble()
     {
         float span = Mathf.Max(1f, _fallFromY - LandingPivotY());
         float f = Mathf.Clamp01((_fallFromY - _dogRb.position.y) / span);
         _dogRb.angularVelocity = 0f;
-        _dogRb.MoveRotation(Mathf.Lerp(_fallFromRot, -720f, f));
+        _dogRb.MoveRotation(Mathf.Lerp(_fallFromRot, 720f, f));
     }
 
     void OnDogLanded(TrampolineLandingInfo info)
