@@ -2622,3 +2622,21 @@
     width: 28px;
     height: 28px;
 }
+
+/* ═══════════ FLY-IN HEIGHT STAMPS ═══════════ */
+.flyin-mark {
+    position: absolute;
+    right: 18px;
+    margin: 0;
+    padding: 6px 12px 3px;
+    font-size: 22px;
+    color: var(--sticker-ink);
+    background-color: var(--sticker-cream);
+    border-width: 3px;
+    border-color: var(--sticker-ink);
+    border-radius: 7px;
+    rotate: 3deg;
+    translate: 0 -50%;
+    -unity-font-definition: initial;
+    -unity-font: url("project://database/Assets/Fonts/LilitaOne-Regular.ttf");
+}

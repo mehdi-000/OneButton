@@ -117,9 +117,41 @@ public class CameraHeightZoom : MonoBehaviour
         _ortho = BaseOrthoSize;
     }
 
+    // Fly-in override (CameraFlyIn): while set, the frame is placed exactly
+    // where the fly-in says, with no smoothing, and the follow logic sleeps.
+    public static bool OverrideActive;
+    public static float OverrideCentreY;
+    public static float OverrideOrtho;
+    /// <summary>The fly-in's camera height above the pan, for the space art to fade in by.</summary>
+    public static float OverrideAltitude;
+    float _savedYDamping = -1f;
+
+    public float PanY => panTarget != null ? panTarget.position.y : 0f;
+
+    /// <summary>Centre and size of the normal resting frame on the pan, for the fly-in to land on.</summary>
+    public void RestingFrame(out float centreY, out float ortho)
+    {
+        ortho = BaseOrthoSize;
+        float pad = Mathf.Max(panBottomPadding, panBottomPaddingFraction * 2f * ortho);
+        centreY = PanY - pad + ortho;
+    }
+
     void LateUpdate()
     {
         if (vcam == null || _transposer == null) return;
+
+        if (OverrideActive)
+        {
+            if (_savedYDamping < 0f) { _savedYDamping = _transposer.m_YDamping; _transposer.m_YDamping = 0f; }
+            _ortho = OverrideOrtho;
+            vcam.m_Lens.OrthographicSize = OverrideOrtho;
+            if (!_baseFollowOffsetInitialised) { _baseFollowOffset = _transposer.m_FollowOffset; _baseFollowOffsetInitialised = true; }
+            _baseFollowOffset.y = OverrideCentreY - FollowAnchorY();
+            _transposer.m_FollowOffset = _baseFollowOffset;
+            OverrideAltitude = OverrideCentreY - PanY;
+            return;
+        }
+        if (_savedYDamping >= 0f) { _transposer.m_YDamping = _savedYDamping; _savedYDamping = -1f; }
 
         float panY = panTarget != null ? panTarget.position.y : 0f;
         // Fraction-based padding reads the previous frame's ortho — the two

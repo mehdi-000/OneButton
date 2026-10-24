@@ -302,7 +302,7 @@ public class CrazyPanDogUIController : MonoBehaviour
     public static bool InputBlocked
     {
         get => _inputBlocked || _pauseBlocksInput;
-        private set => _inputBlocked = value;
+        internal set => _inputBlocked = value;
     }
     static bool _inputBlocked;
     // Kept apart from the flag above: the game's own flows set and clear that
@@ -1106,6 +1106,13 @@ public class CrazyPanDogUIController : MonoBehaviour
         PopulateLeaderboard(_leaderboardList);
         BuildExtraControls();
         StartTitleLogoSprite();
+        // First title screen of this launch: fly in from space instead of the
+        // logo intro, so the opening shows how high the game goes.
+        if (CameraFlyIn.ShouldPlay && !useFiniteEndMode && cameraHeightZoom != null && playerController != null)
+        {
+            s_logoIntroPlayed = true;
+            gameObject.AddComponent<CameraFlyIn>().Begin(cameraHeightZoom, playerController, _ui.rootVisualElement);
+        }
         StartLogoIntro();
         PlatformServices.SignIn();
 

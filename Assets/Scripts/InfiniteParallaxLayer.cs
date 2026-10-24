@@ -161,7 +161,11 @@ public class InfiniteParallaxLayer : MonoBehaviour
     {
         if (_root == null || targetCamera == null || !targetCamera.orthographic) return;
 
-        float altitude = GameplayEventBus.HeightAbovePlaySurface;
+        // During the opening fly-in the camera is up in space while the dog
+        // still sits in the pan: the camera's height is what counts then.
+        float altitude = CameraHeightZoom.OverrideActive
+            ? CameraHeightZoom.OverrideAltitude
+            : GameplayEventBus.HeightAbovePlaySurface;
         float alpha = Mathf.InverseLerp(fadeInStart, fadeInEnd, altitude);
         bool visible = alpha > 0.01f;
 
@@ -183,7 +187,17 @@ public class InfiniteParallaxLayer : MonoBehaviour
             float wx = Mathf.Repeat(_cell[i].x * fieldW - ax, fieldW) - halfW;
             float wy = Mathf.Repeat(_cell[i].y * fieldH - ay, fieldH) - halfH;
 
-            _points[i].position = new Vector3(camPos.x + wx, camPos.y + wy, camPos.z + 55f);
+            // In front of the painted sky: behind it, the painting's top edge
+            // cut planets in half with a hard horizontal line. Below that edge
+            // they dissolve instead, so they never sit on the kitchen art.
+            bool overSky = !float.IsNaN(InfiniteSkyBackdrop.PaintedSkyTop);
+            float z = overSky ? InfiniteSkyBackdrop.PaintedSkyZ - 2f : camPos.z + 55f;
+            _points[i].position = new Vector3(camPos.x + wx, camPos.y + wy, z);
+            if (overSky)
+            {
+                _renderers[i].sortingLayerID = InfiniteSkyBackdrop.PaintedSkySortingLayer;
+                _renderers[i].sortingOrder = InfiniteSkyBackdrop.PaintedSkySortingOrder;
+            }
 
             // Constant apparent size regardless of zoom. Divided by the sprite's
             // own height so a big planet and a small star both land on the
@@ -194,7 +208,14 @@ public class InfiniteParallaxLayer : MonoBehaviour
             _points[i].localScale = new Vector3(s, s, 1f);
 
             var c = tint;
-            c.a = tint.a * alpha;
+            float edge = 1f;
+            if (overSky)
+            {
+                float top = InfiniteSkyBackdrop.PaintedSkyTop;
+                edge = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(
+                    top - InfiniteSkyBackdrop.PaintedSkyFadeSpan, top, _points[i].position.y));
+            }
+            c.a = tint.a * alpha * edge;
             _renderers[i].color = c;
         }
     }

@@ -59,6 +59,14 @@ public class InfiniteSkyBackdrop : MonoBehaviour
     Texture2D _fadeTexture;
     Sprite _fadeSprite;
     Renderer _paintedSky;
+
+    // Where the painted sky ends, for the space art that has to sit in front
+    // of it (InfiniteParallaxLayer). NaN until the painting has been found.
+    public static float PaintedSkyTop { get; private set; } = float.NaN;
+    public static float PaintedSkyFadeSpan { get; private set; }
+    public static float PaintedSkyZ { get; private set; }
+    public static int PaintedSkySortingOrder { get; private set; }
+    public static int PaintedSkySortingLayer { get; private set; }
     [Header("Painted-art blend")]
     [Tooltip("Height of the band (world units) over which the painted sky art dissolves into the procedural backdrop at its top edge.")]
     [SerializeField] float artFadeSpan = 130f;
@@ -249,6 +257,11 @@ public class InfiniteSkyBackdrop : MonoBehaviour
 
         float top = _paintedSky.bounds.max.y;
         float bottom = top - artFadeSpan;
+        PaintedSkyTop = top;
+        PaintedSkyFadeSpan = artFadeSpan;
+        PaintedSkyZ = _paintedSky.transform.position.z;
+        PaintedSkySortingOrder = _paintedSky.sortingOrder;
+        PaintedSkySortingLayer = _paintedSky.sortingLayerID;
 
         for (int i = 0; i < GradientSteps; i++)
         {
