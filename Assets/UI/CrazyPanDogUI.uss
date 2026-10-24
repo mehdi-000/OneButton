@@ -2502,3 +2502,123 @@
 .live-flip-stack .live-flip-label.tier-hype { font-size: 158px; }
 .live-flip-stack .live-flip-label.tier-god { font-size: 182px; }
 
+
+/* ═══════════ NEW CHALLENGER (sticker look) ═══════════
+   Tape strips instead of cinema bars, the headline in logo letters, a small
+   wanted card with the new dog's head and a pink ×N stamp. Motion is C#. */
+.partner-intro .intro-bar {
+    left: -30px;
+    right: -30px;
+    height: 50px;
+    background-color: rgba(255, 200, 60, 0.85);
+    border-top-width: 3px;
+    border-bottom-width: 3px;
+    border-color: rgba(59, 33, 96, 0.3);
+}
+
+.partner-intro .intro-bar--top {
+    top: 40px;
+    bottom: auto;
+    rotate: -3deg;
+}
+
+.partner-intro .intro-bar--bottom {
+    top: auto;
+    bottom: 60px;
+    rotate: 2deg;
+}
+
+.partner-intro .intro-streaks,
+.partner-intro .intro-shockwave {
+    display: none;
+}
+
+.partner-intro .intro-silhouette {
+    left: 0;
+    right: 0;
+    bottom: 32%;
+    height: 22%;
+}
+
+.partner-intro .intro-headline {
+    top: 18%;
+    margin: 0;
+    padding: 0;
+    font-size: 54px;
+    color: var(--sticker-cream);
+    -unity-font-style: normal;
+    -unity-font-definition: initial;
+    -unity-font: url("project://database/Assets/Fonts/LilitaOne-Regular.ttf");
+    -unity-text-outline-width: 9px;
+    -unity-text-outline-color: var(--sticker-ink);
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+    letter-spacing: 1px;
+}
+
+.intro-card {
+    position: absolute;
+    left: 50%;
+    top: 36%;
+    padding: 8px 40px 6px 66px;
+    background-color: var(--card-paper);
+    border-width: 4px;
+    border-bottom-width: 8px;
+    border-color: var(--sticker-ink);
+    border-radius: 14px;
+    -unity-font-definition: initial;
+    -unity-font: url("project://database/Assets/Fonts/LilitaOne-Regular.ttf");
+}
+
+.intro-card-portrait {
+    position: absolute;
+    left: 8px;
+    top: 50%;
+    width: 48px;
+    height: 48px;
+    margin-top: -24px;
+    border-width: 4px;
+    border-radius: 24px;
+    background-color: rgb(233, 243, 255);
+    background-size: 80% auto;
+    background-repeat: no-repeat no-repeat;
+    background-position-x: center;
+    background-position-y: 30%;
+}
+
+.intro-card-name {
+    margin: 0;
+    padding: 0;
+    font-size: 22px;
+    color: var(--sticker-ink);
+}
+
+.intro-card-sub {
+    margin: 0;
+    padding: 0;
+    font-size: 12px;
+    color: var(--sticker-sub);
+    letter-spacing: 2px;
+    -unity-font-definition: initial;
+    -unity-font: url("project://database/Assets/Fonts/Nunito-ExtraBold.ttf");
+}
+
+.intro-x2 {
+    position: absolute;
+    right: -22px;
+    top: -22px;
+    margin: 0;
+    padding: 5px 10px 1px;
+    font-size: 28px;
+    color: var(--sticker-ink);
+    background-color: rgb(255, 111, 181);
+    border-width: 3px;
+    border-color: var(--sticker-ink);
+    border-radius: 7px;
+    rotate: 10deg;
+}
+
+.intro-star {
+    position: absolute;
+    width: 28px;
+    height: 28px;
+}

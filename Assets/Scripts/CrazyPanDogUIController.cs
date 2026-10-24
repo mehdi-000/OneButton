@@ -2719,10 +2719,12 @@ public class CrazyPanDogUIController : MonoBehaviour
     {
         if (_partnerIntro != null) _partnerIntro.AddToClassList("hidden");
 
-        ParkIntroPiece(_introBarTop, Pct(0f, -100f));
-        ParkIntroPiece(_introBarBottom, Pct(0f, 100f));
-        ParkIntroPiece(_introSilhouette, Pct(140f, 0f));
-        ParkIntroPiece(_introHeadline, Pct(-140f, 0f));
+        ParkIntroPiece(_introBarTop, Pct(-110f, 0f));
+        ParkIntroPiece(_introBarBottom, Pct(110f, 0f));
+        ParkIntroPiece(_introSilhouette, Pct(0f, -260f));
+        ParkIntroPiece(_introHeadline, Pct(0f, 0f));
+        if (_introCard != null) _introCard.style.opacity = 0f;
+        foreach (var st in _introStars) st.style.opacity = 0f;
         HideElementIfPresent(_introSilhouette);
         HideElementIfPresent(_introHeadline);
         HideElementIfPresent(_introShockwave);
@@ -2829,16 +2831,68 @@ public class CrazyPanDogUIController : MonoBehaviour
     static string ChallengerHeadline(int partnerCount)
     {
         // Line breaks are explicit: left to wrap on its own, "CHALLENGER!" splits
-        // mid-word on a narrow portrait panel.
-        string lead = partnerCount switch
+        // mid-word on a narrow portrait panel. The ×N is its own pink stamp.
+        return partnerCount switch
         {
             1 => "NEW\nCHALLENGER!",
             2 => "ANOTHER\nONE!",
             _ => "DOG\nSTORM!",
         };
-        return $"{lead}\n×{partnerCount + 1}";
     }
 
+    static string PartnerDogName(int partnerCount) => partnerCount switch
+    {
+        1 => "BLUE DOG",
+        2 => "PURPLE DOG",
+        _ => "PINK DOG",
+    };
+
+    // The new dog in its own colour: pre-recoloured art (UI Toolkit images
+    // take no custom shader), same hues as the in-game recolour and the ring.
+    static Texture2D PartnerArt(string kind, int partnerCount) =>
+        Resources.Load<Texture2D>($"Partner/Partner{kind}{Mathf.Clamp(partnerCount, 1, 3)}");
+
+    VisualElement _introCard, _introCardPortrait;
+    Label _introCardName, _introX2;
+    readonly System.Collections.Generic.List<VisualElement> _introStars = new();
+
+    void EnsureChallengerPieces()
+    {
+        if (_introCard != null && _introCard.panel != null) return;
+        _introCard = new VisualElement { pickingMode = PickingMode.Ignore };
+        _introCard.AddToClassList("intro-card");
+        _introCardPortrait = new VisualElement { pickingMode = PickingMode.Ignore };
+        _introCardPortrait.AddToClassList("intro-card-portrait");
+        _introCardName = new Label { pickingMode = PickingMode.Ignore };
+        _introCardName.AddToClassList("intro-card-name");
+        var sub = new Label("JOINS THE PAN") { pickingMode = PickingMode.Ignore };
+        sub.AddToClassList("intro-card-sub");
+        _introX2 = new Label { pickingMode = PickingMode.Ignore };
+        _introX2.AddToClassList("intro-x2");
+        _introCard.Add(_introCardPortrait);
+        _introCard.Add(_introCardName);
+        _introCard.Add(sub);
+        _introCard.Add(_introX2);
+        _partnerIntro.Add(_introCard);
+
+        _introStars.Clear();
+        for (int i = 0; i < 6; i++)
+        {
+            var star = new VisualElement { pickingMode = PickingMode.Ignore };
+            star.AddToClassList("intro-star");
+            star.generateVisualContent += DrawStar;
+            _partnerIntro.Add(star);
+            _introStars.Add(star);
+        }
+    }
+
+    /// <summary>
+    /// The new dog's entrance in the sticker look (the "Kombi" mock): tape
+    /// strips slide in from both sides, the new dog drops in in its own
+    /// colour, NEW CHALLENGER! slams in logo letters with a shake and a burst
+    /// of stars, a small wanted card with the dog's head rises underneath and
+    /// the pink ×N stamp slaps onto it.
+    /// </summary>
     IEnumerator ChallengerIntro(int partnerCount)
     {
         if (_partnerIntro == null || _introHeadline == null)
@@ -2849,181 +2903,146 @@ public class CrazyPanDogUIController : MonoBehaviour
         }
 
         ShowIntroOverlay();
+        EnsureChallengerPieces();
 
-        Sprite silhouette = partnerIntroSilhouette != null ? partnerIntroSilhouette : PrimaryDogSprite();
-        bool hasSilhouette = _introSilhouette != null && silhouette != null;
-        if (hasSilhouette)
+        var dogArt = PartnerArt("Dog", partnerCount);
+        bool hasDog = _introSilhouette != null && dogArt != null;
+        if (hasDog)
         {
-            _introSilhouette.style.backgroundImage = new StyleBackground(silhouette);
-            _introSilhouette.style.unityBackgroundImageTintColor = Color.black;
-            // Park BEFORE revealing: an element shown at its resting position
-            // for one frame reads as a flicker at the centre of the screen.
-            ParkIntroPiece(_introSilhouette, Pct(140f, 0f));
+            _introSilhouette.style.backgroundImage = new StyleBackground(dogArt);
+            _introSilhouette.style.unityBackgroundImageTintColor = Color.white;
+            ParkIntroPiece(_introSilhouette, Pct(0f, -260f));
             RevealIntroPiece(_introSilhouette);
         }
 
-        _introHeadline.text = ChallengerHeadline(partnerCount);
-        ParkIntroPiece(_introHeadline, Pct(-140f, 0f));
-        RevealIntroPiece(_introHeadline);
-        ParkIntroPiece(_introBarTop, Pct(0f, -100f));
-        ParkIntroPiece(_introBarBottom, Pct(0f, 100f));
+        var headArt = PartnerArt("Head", partnerCount);
+        if (headArt != null) _introCardPortrait.style.backgroundImage = new StyleBackground(headArt);
+        Color ring = PartnerIntroTint(partnerCount);
+        Color.RGBToHSV(ring, out float rh, out float rs, out float rv);
+        ring = Color.HSVToRGB(rh, Mathf.Max(rs, 0.55f), Mathf.Max(rv, 0.95f));
+        _introCardPortrait.style.borderTopColor = _introCardPortrait.style.borderBottomColor =
+            _introCardPortrait.style.borderLeftColor = _introCardPortrait.style.borderRightColor = ring;
+        _introCardName.text = PartnerDogName(partnerCount);
+        _introX2.text = "\u00d7" + (partnerCount + 1);
 
-        // Streak lanes: alternating heights and directions, staggered starts.
-        float[] streakTops = { 20f, 30f, 44f, 58f, 68f };
-        if (_introStreaks != null)
-            for (int i = 0; i < _introStreaks.Length; i++)
-                if (_introStreaks[i] != null)
-                    _introStreaks[i].style.top = Length.Percent(streakTops[i % streakTops.Length]);
+        _introHeadline.text = ChallengerHeadline(partnerCount);
+        ParkIntroPiece(_introHeadline, Pct(0f, 0f));
+        RevealIntroPiece(_introHeadline);
+        _introHeadline.style.opacity = 0f;
+        _introCard.style.opacity = 0f;
+        _introX2.style.opacity = 0f;
+        foreach (var st in _introStars) st.style.opacity = 0f;
+        ParkIntroPiece(_introBarTop, Pct(-110f, 0f));
+        ParkIntroPiece(_introBarBottom, Pct(110f, 0f));
 
         _introTimeScaleOwned = true;
         SetIntroTimeScale(challengerTimeScale);
 
-        // A first, smaller jolt as the bars clap shut — the big one is saved
-        // for the impact itself, so the moment has two beats, not one.
-        if (cameraHeightZoom != null) cameraHeightZoom.TriggerShake(0.14f, 0.18f);
+        var veil = new Color(0.09f, 0.03f, 0.16f, 0f);
+        const float veilAlpha = 0.5f;
+        bool slammed = false;
 
-        var veil = new Color(0.03f, 0.02f, 0.06f, 0f);
-        // High enough that the background genuinely closes: the new dog is
-        // spawned before this intro runs, and at 0.42 you could watch it fly
-        // around behind the card that was still announcing it.
-        const float veilAlpha = 0.88f;
-
-        // ── charge: bars slam with overshoot, streaks whip across ─────────────
-        const float slamTime = 0.3f;
+        const float total = 2.3f, outTime = 0.3f;
         float t = 0f;
-        while (t < slamTime)
+        while (t < total)
         {
             t += Time.unscaledDeltaTime;
-            float u = Mathf.Clamp01(t / slamTime);
-            float eased = 1f - Mathf.Pow(1f - u, 3f);
-            float slam = EaseOutBackIntro(u, 1.35f);   // bars overshoot a touch
 
-            if (_introBarTop != null) _introBarTop.style.translate = Pct(0f, Mathf.LerpUnclamped(-100f, 0f, slam));
-            if (_introBarBottom != null) _introBarBottom.style.translate = Pct(0f, Mathf.LerpUnclamped(100f, 0f, slam));
-            _introHeadline.style.translate = Pct(Mathf.Lerp(-140f, 0f, eased), 0f);
-            if (hasSilhouette)
-            {
-                _introSilhouette.style.translate = Pct(Mathf.Lerp(140f, 0f, eased), 0f);
-                // Charges in leaning forward, straightens as it arrives.
-                _introSilhouette.style.rotate = new Rotate(new Angle(Mathf.Lerp(-9f, 0f, eased), AngleUnit.Degree));
-            }
-
-            veil.a = veilAlpha * u;   // gameplay dims away behind the moment
+            veil.a = veilAlpha * Seg(t, 0f, 0.25f);
             _partnerIntro.style.backgroundColor = veil;
 
-            AnimateIntroStreaks(u);
-            yield return null;
-        }
+            // tape strips in from both sides
+            float bars = Ease3(Seg(t, 0f, 0.25f));
+            if (_introBarTop != null) _introBarTop.style.translate = Pct(Mathf.Lerp(-110f, 0f, bars), 0f);
+            if (_introBarBottom != null) _introBarBottom.style.translate = Pct(Mathf.Lerp(110f, 0f, bars), 0f);
 
-        // ── impact ────────────────────────────────────────────────────────────
-        if (cameraHeightZoom != null) cameraHeightZoom.TriggerShake(0.55f, 0.45f);
-        if (_uiConfetti != null) _uiConfetti.Burst();
-
-        // Hit-stop: one extra dip below the base slow-mo makes the frame BITE.
-        float hitStopScale = challengerTimeScale * 0.3f;
-        SetIntroTimeScale(hitStopScale);
-
-        if (_introShockwave != null)
-        {
-            _introShockwave.RemoveFromClassList("hidden");
-            _introShockwave.style.left = Length.Percent(50f);
-            _introShockwave.style.top = Length.Percent(42f);
-            _introShockwave.style.translate = new Translate(Length.Percent(-50f), Length.Percent(-50f));
-        }
-
-        // Flash + shockwave + colour reveal run together over one short window.
-        const float impactTime = 0.34f;
-        const float hitStopTime = 0.09f;
-        Color tint = PartnerIntroTint(partnerCount);
-        if (_screenFlash != null) _screenFlash.RemoveFromClassList("hidden");
-
-        float p2 = 0f;
-        while (p2 < impactTime)
-        {
-            p2 += Time.unscaledDeltaTime;
-            float u = Mathf.Clamp01(p2 / impactTime);
-
-            if (p2 >= hitStopTime && _introTimeScaleOwned && Mathf.Approximately(Time.timeScale, hitStopScale))
-                SetIntroTimeScale(challengerTimeScale);
-
-            if (_screenFlash != null)
-                _screenFlash.style.opacity = Mathf.Lerp(0.9f, 0f, u);
-
-            if (_introShockwave != null)
+            // the new dog drops in, spinning upright, and squashes on arrival
+            if (hasDog)
             {
-                float ring = 0.2f + u * 2.6f;
-                _introShockwave.style.scale = new Scale(new Vector3(ring, ring, 1f));
-                _introShockwave.style.opacity = 0.9f * (1f - u);
+                float d = Seg(t, 0.15f, 0.55f);
+                _introSilhouette.style.translate = Pct(0f, Mathf.Lerp(-260f, 0f, d * d * (3f - 2f * d)));
+                _introSilhouette.style.rotate = new Rotate(Mathf.Lerp(-160f, 0f, d));
+                float land = Seg(t, 0.55f, 0.75f);
+                float sq = d < 1f ? 1f : Mathf.Lerp(1.25f, 1f, land);
+                _introSilhouette.style.scale = new Scale(new Vector3(sq, sq, 1f));
             }
 
-            if (hasSilhouette)
+            // NEW CHALLENGER! slams in, with a jolt and stars bursting out
+            float h = Seg(t, 0.55f, 0.7f);
+            if (h > 0f)
             {
-                // The black shape takes the new dog's colour and pops — the
-                // silhouette resolving into an actual character.
-                float reveal = Mathf.Clamp01(u * 3f);
-                _introSilhouette.style.unityBackgroundImageTintColor = Color.Lerp(Color.black, tint, reveal);
-                float punch = 1f + 0.14f * Mathf.Sin(Mathf.Clamp01(u * 2f) * Mathf.PI);
-                _introSilhouette.style.scale = new Scale(new Vector3(punch, punch, 1f));
+                _introHeadline.style.opacity = 1f;
+                float sc = Mathf.Lerp(3f, 1f, h * h * (3f - 2f * h));
+                _introHeadline.style.scale = new Scale(new Vector3(sc, sc, 1f));
+                _introHeadline.style.rotate = new Rotate(-4f);
             }
-
-            // Headline punches too, half a beat behind the silhouette.
-            float hp = 1f + 0.22f * Mathf.Sin(Mathf.Clamp01(u * 1.6f) * Mathf.PI);
-            _introHeadline.style.scale = new Scale(new Vector3(hp, hp, 1f));
-
-            yield return null;
-        }
-
-        if (_introTimeScaleOwned && Mathf.Approximately(Time.timeScale, hitStopScale))
-            SetIntroTimeScale(challengerTimeScale);
-        if (_screenFlash != null)
-        {
-            _screenFlash.AddToClassList("hidden");
-            _screenFlash.style.opacity = 1f;
-        }
-        if (_introShockwave != null) _introShockwave.AddToClassList("hidden");
-
-        // ── hold: breathing, never dead still ────────────────────────────────
-        const float holdTime = 0.62f;
-        float h = 0f;
-        while (h < holdTime)
-        {
-            h += Time.unscaledDeltaTime;
-            float w = h * 9f;
-            float sc = 1f + 0.035f * Mathf.Sin(w);
-            _introHeadline.style.scale = new Scale(new Vector3(sc, sc, 1f));
-            _introHeadline.style.rotate = new Rotate(new Angle(-3f + Mathf.Sin(w * 1.3f) * 1.8f, AngleUnit.Degree));
-            if (hasSilhouette)
+            if (!slammed && h >= 1f)
             {
-                float bob = 1f + 0.02f * Mathf.Sin(w * 1.15f + 1f);
-                _introSilhouette.style.scale = new Scale(new Vector3(bob, bob, 1f));
+                slammed = true;
+                if (cameraHeightZoom != null) cameraHeightZoom.TriggerShake(0.35f, 0.22f);
+                if (_uiConfetti != null) _uiConfetti.Burst();
+            }
+            PlaceIntroStars(Seg(t, 0.7f, 1.2f));
+
+            // the wanted card rises under it, then the ×N stamp slaps on
+            float c = Seg(t, 0.85f, 1.1f);
+            if (c > 0f)
+            {
+                _introCard.style.opacity = 1f;
+                _introCard.style.translate = new Translate(Length.Percent(-50f), Mathf.LerpUnclamped(80f, 0f, EaseOutBackIntro(c, 1.9f)));
+                _introCard.style.rotate = new Rotate(-3f);
+            }
+            float k = Seg(t, 1.15f, 1.28f);
+            if (k > 0f)
+            {
+                _introX2.style.opacity = 1f;
+                float ks = Mathf.Lerp(2.4f, 1f, k * k * (3f - 2f * k));
+                _introX2.style.scale = new Scale(new Vector3(ks, ks, 1f));
             }
             yield return null;
         }
 
-        // ── out the way they came in, bars slightly staggered ────────────────
-        const float outTime = 0.26f;
-        const float barLag = 0.05f;
+        // ── out: everything fades, the strips slide back out ─────────────────
         float o = 0f;
-        while (o < outTime + barLag)
+        while (o < outTime)
         {
             o += Time.unscaledDeltaTime;
             float u = Mathf.Clamp01(o / outTime);
-            float eased = u * u * u;
-            float uLag = Mathf.Clamp01((o - barLag) / outTime);
-            float easedLag = uLag * uLag * uLag;
-
-            if (_introBarTop != null) _introBarTop.style.translate = Pct(0f, Mathf.Lerp(0f, -100f, eased));
-            if (_introBarBottom != null) _introBarBottom.style.translate = Pct(0f, Mathf.Lerp(0f, 100f, easedLag));
-            _introHeadline.style.translate = Pct(Mathf.Lerp(0f, -140f, eased), 0f);
-            if (hasSilhouette) _introSilhouette.style.translate = Pct(Mathf.Lerp(0f, 140f, eased), 0f);
-
-            veil.a = veilAlpha * (1f - u);
+            float fade = 1f - u;
+            if (_introBarTop != null) _introBarTop.style.translate = Pct(Mathf.Lerp(0f, -110f, u * u), 0f);
+            if (_introBarBottom != null) _introBarBottom.style.translate = Pct(Mathf.Lerp(0f, 110f, u * u), 0f);
+            _introHeadline.style.opacity = fade;
+            _introCard.style.opacity = fade;
+            if (hasDog) _introSilhouette.style.opacity = fade;
+            veil.a = veilAlpha * fade;
             _partnerIntro.style.backgroundColor = veil;
             yield return null;
         }
+        if (hasDog) _introSilhouette.style.opacity = StyleKeyword.Null;
 
         ReleaseIntroTimeScale();
         HideIntroOverlay();
+    }
+
+    static float Seg(float t, float a, float b) => Mathf.Clamp01((t - a) / (b - a));
+    static float Ease3(float u) => 1f - Mathf.Pow(1f - u, 3f);
+
+    // Stars fly out from the headline and spin away.
+    void PlaceIntroStars(float u)
+    {
+        if (_introStars.Count == 0 || _partnerIntro == null) return;
+        var box = _introHeadline.layout;
+        Vector2 c = box.width > 0f ? box.center : new Vector2(_partnerIntro.layout.width * 0.5f, _partnerIntro.layout.height * 0.24f);
+        float r = Mathf.Lerp(20f, 175f, u * u * (3f - 2f * u));
+        for (int i = 0; i < _introStars.Count; i++)
+        {
+            var st = _introStars[i];
+            float a = i * Mathf.PI * 2f / _introStars.Count + 0.3f;
+            st.style.left = c.x + Mathf.Cos(a) * r - 14f;
+            st.style.top = c.y + Mathf.Sin(a) * r * 0.7f - 14f;
+            st.style.rotate = new Rotate(u * 180f);
+            st.style.opacity = u > 0f && u < 1f ? 1f : 0f;
+        }
     }
 
     static float EaseOutBackIntro(float t, float overshoot)
@@ -3031,31 +3050,6 @@ public class CrazyPanDogUIController : MonoBehaviour
         float c3 = overshoot + 1f;
         float x = t - 1f;
         return 1f + c3 * x * x * x + overshoot * x * x;
-    }
-
-    /// <summary>
-    /// Streaks whip against the charge directions — right-to-left past the
-    /// headline, left-to-right past the silhouette — each on its own stagger,
-    /// gone by the moment of impact.
-    /// </summary>
-    void AnimateIntroStreaks(float u)
-    {
-        if (_introStreaks == null) return;
-
-        for (int i = 0; i < _introStreaks.Length; i++)
-        {
-            var streak = _introStreaks[i];
-            if (streak == null) continue;
-
-            float local = Mathf.Clamp01((u - i * 0.08f) / 0.6f);
-            bool leftward = i % 2 == 0;
-            float x = leftward
-                ? Mathf.Lerp(170f, -110f, local)
-                : Mathf.Lerp(-110f, 170f, local);
-            streak.style.translate = Pct(x, 0f);
-            // In fast, out fast, bright in the middle of its run.
-            streak.style.opacity = Mathf.Sin(local * Mathf.PI) * 0.8f;
-        }
     }
 
     static string PartnerMilestoneLabel(int partnerCount) => partnerCount switch

@@ -404,11 +404,33 @@ public class MultiPlayerJuggleController : MonoBehaviour
         }
     }
 
+    static Material _recolor;
+
+    /// <summary>
+    /// Recolours the partner to its accent hue. A multiplied tint left the
+    /// orange dog almost orange; swapping the hue makes a blue (lilac, pink…)
+    /// dog with the ink outline and white eye intact. Falls back to the tint
+    /// if the recolour material is missing.
+    /// </summary>
     static void TintSprites(GameObject root, Color tint)
     {
+        if (_recolor == null) _recolor = Resources.Load<Material>("Partner/Recolor");
+        Color.RGBToHSV(tint, out float hue, out _, out _);
+
         var renderers = root.GetComponentsInChildren<SpriteRenderer>(true);
         for (int i = 0; i < renderers.Length; i++)
-            renderers[i].color = tint;
+        {
+            var r = renderers[i];
+            bool body = r.gameObject.layer == PlayerController.DogRenderLayer;
+            if (_recolor != null && body)
+            {
+                var m = new Material(_recolor);
+                m.SetFloat("_Hue", hue);
+                r.material = m;
+                r.color = Color.white;
+            }
+            else r.color = tint;
+        }
     }
 
     void OnPlayerFell(PlayerController _)
