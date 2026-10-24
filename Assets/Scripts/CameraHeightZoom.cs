@@ -124,6 +124,8 @@ public class CameraHeightZoom : MonoBehaviour
     public static float OverrideOrtho;
     /// <summary>The fly-in's camera height above the pan, for the space art to fade in by.</summary>
     public static float OverrideAltitude;
+    /// <summary>While above zero, used instead of contractSpeed (the opening closes in faster).</summary>
+    public static float ContractSpeedOverride;
     float _savedYDamping = -1f;
 
     public float PanY => panTarget != null ? panTarget.position.y : 0f;
@@ -207,7 +209,8 @@ public class CameraHeightZoom : MonoBehaviour
         else if (wanted >= maxOrthoSize - 0.01f) _zoomLatched = true;
 
         if (float.IsNegativeInfinity(_ortho)) _ortho = wanted;
-        float speed = wanted > _ortho ? expandSpeed : contractSpeed;
+        float speed = wanted > _ortho ? expandSpeed
+            : ContractSpeedOverride > 0f ? ContractSpeedOverride : contractSpeed;
         _ortho = Mathf.Lerp(_ortho, wanted, 1f - Mathf.Exp(-speed * Time.deltaTime));
 
         vcam.m_Lens.OrthographicSize = _ortho;

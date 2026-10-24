@@ -69,7 +69,7 @@ public class CameraFlyIn : MonoBehaviour
             _dogRb.bodyType = RigidbodyType2D.Kinematic;
             _dogRb.linearVelocity = Vector2.zero;
         }
-        if (_variant == 3) BuildGull();
+        if (_variant == 3) { BuildGull(); _dog.ScriptedMotion = true; }
     }
 
     // ── 3 Möwe ────────────────────────────────────────────────────────────────
@@ -81,7 +81,7 @@ public class CameraFlyIn : MonoBehaviour
     // the whole way in a still wide shot, then the camera zooms in on the pan.
     // The zoom happens during the last part of the fall, so the dog lands
     // in the final frame and the logo pops at that very moment.
-    const float GullIn = 2.4f, GullOops = 3.0f, GullFallEnd = 5.0f, GullTotal = 5.05f, GullZoomFrom = 3.9f;
+    const float GullIn = 2.4f, GullOops = 3.0f, GullFallEnd = 5.0f, GullTotal = 5.05f, GullCameraHandOver = 3.3f;
     Transform _gull;
     Label _oops;
     float _dogX, _gullWidth, _wideCentre, _wideOrtho;
@@ -164,19 +164,26 @@ public class CameraFlyIn : MonoBehaviour
             }
         }
 
-        // the camera stays wide and still for the whole story, then zooms in
-        // on the pan once the dog is down
-        float z = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(GullZoomFrom, GullFallEnd, t));
-        ortho = Mathf.Exp(Mathf.Lerp(Mathf.Log(_wideOrtho), Mathf.Log(_endOrtho), z));
-        // keep the pan's bottom edge where it is while zooming
-        float bottom = _endCentre - _endOrtho;
-        centre = bottom + ortho;
+        // The camera holds the wide still shot while the gull flies in. Soon
+        // after the drop the game's own camera takes over: it frames the pan
+        // at the bottom and the falling dog at the top, so it closes in on
+        // the fall by itself and simply carries on into the title screen.
+        // A hand-over at the end of a scripted zoom was the visible seam.
+        ortho = _wideOrtho;
+        centre = _wideCentre;
+        if (t >= GullCameraHandOver && CameraHeightZoom.OverrideActive)
+        {
+            CameraHeightZoom.OverrideActive = false;
+            CameraHeightZoom.ContractSpeedOverride = 2.6f;
+        }
     }
 
     void ReleaseDog()
     {
         if (_released || _dogRb == null) return;
         _released = true;
+        _dog.ScriptedMotion = false;
+        _dog.ResetSessionScores();
         _dogRb.rotation = Mathf.Round(_dogRb.rotation / 360f) * 360f;
         _dogRb.bodyType = RigidbodyType2D.Dynamic;
         _dogRb.linearVelocity = new Vector2(0f, -8f);
@@ -304,6 +311,8 @@ public class CameraFlyIn : MonoBehaviour
             yield return null;
         }
         _startScreen.style.opacity = StyleKeyword.Null;
+        yield return new WaitForSecondsRealtime(1.2f);
+        CameraHeightZoom.ContractSpeedOverride = 0f;
         while (_gull != null) yield return null;
         Destroy(this);
     }
@@ -342,6 +351,8 @@ public class CameraFlyIn : MonoBehaviour
 
     void OnDestroy()
     {
+        CameraHeightZoom.ContractSpeedOverride = 0f;
+        if (_dog != null) _dog.ScriptedMotion = false;
         if (_gull != null) Destroy(_gull.gameObject);
         _oops?.RemoveFromHierarchy();
         if (!_done)

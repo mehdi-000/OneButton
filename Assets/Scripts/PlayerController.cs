@@ -73,6 +73,12 @@ public class PlayerController : MonoBehaviour
     public bool AttractMode { get; set; }
     /// <summary>The guided first jump: a bad landing stands the dog up instead of ending the run.</summary>
     public bool ForgiveLandings { get; set; }
+
+    /// <summary>
+    /// Moved by a cutscene (the opening fall): its turning is not spinning,
+    /// so it counts no flips and plays no flip sounds.
+    /// </summary>
+    public bool ScriptedMotion { get; set; }
     public bool HasFallen => _fallen;
     public bool IsFlipHeld => _flipHeld && !_fallen;
     public float FlipHoldTime => _flipHoldTime;
@@ -245,7 +251,8 @@ public class PlayerController : MonoBehaviour
 
         if (!_onTrampoline)
         {
-            _airSpinDegrees += Mathf.Abs(Mathf.DeltaAngle(_prevRotation, _rb.rotation));
+            if (!ScriptedMotion)
+                _airSpinDegrees += Mathf.Abs(Mathf.DeltaAngle(_prevRotation, _rb.rotation));
             float currentY = CurrentReferenceY();
             if (currentY > _peakY) _peakY = currentY;
 
