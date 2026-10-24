@@ -2640,3 +2640,19 @@
     -unity-font-definition: initial;
     -unity-font: url("project://database/Assets/Fonts/LilitaOne-Regular.ttf");
 }
+
+.flyin-oops {
+    position: absolute;
+    margin: 0;
+    padding: 6px 12px 3px;
+    font-size: 24px;
+    color: var(--sticker-ink);
+    background-color: var(--card-paper);
+    border-width: 3px;
+    border-color: var(--sticker-ink);
+    border-radius: 10px;
+    rotate: -6deg;
+    translate: -50% -50%;
+    -unity-font-definition: initial;
+    -unity-font: url("project://database/Assets/Fonts/LilitaOne-Regular.ttf");
+}
