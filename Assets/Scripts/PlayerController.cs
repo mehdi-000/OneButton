@@ -71,6 +71,8 @@ public class PlayerController : MonoBehaviour
     public bool IsLandingAngleSafe => Mathf.Abs(LandingAngleDegreesFromUpright) <= maxLandingAngle;
     public bool IsOnTrampoline => _onTrampoline;
     public bool AttractMode { get; set; }
+    /// <summary>The guided first jump: a bad landing stands the dog up instead of ending the run.</summary>
+    public bool ForgiveLandings { get; set; }
     public bool HasFallen => _fallen;
     public bool IsFlipHeld => _flipHeld && !_fallen;
     public float FlipHoldTime => _flipHoldTime;
@@ -185,6 +187,9 @@ public class PlayerController : MonoBehaviour
     {
         ApplyDogRenderLayer();
         _rb = GetComponent<Rigidbody2D>();
+        // At the fall-speed cap the dog moves about a unit per physics step;
+        // discrete detection let it tunnel through the pan and fall forever.
+        _rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
         _defaultGravity = _rb.gravityScale;
         _spawnLocalPosition = transform.localPosition;
 
@@ -219,6 +224,7 @@ public class PlayerController : MonoBehaviour
     {
         PublishAltitude();
         if (_fallen) return;
+        if (FellThroughSurface()) return;
 
         if (_flipHeld || _attractFlipHeld || _externalFlipHeld)
         {
@@ -427,7 +433,15 @@ public class PlayerController : MonoBehaviour
         int flips = Mathf.FloorToInt(_airSpinDegrees / 330f);
         float angle = AngleFromUpright();
         float absAngle = Mathf.Abs(angle);
-        bool clean = AttractMode || absAngle <= maxLandingAngle;
+        bool clean = AttractMode || ForgiveLandings || absAngle <= maxLandingAngle;
+        if (ForgiveLandings && absAngle > maxLandingAngle)
+        {
+            // A forgiven miss keeps the sideways drift of the bad contact;
+            // without this the guided dog slid off to the left after a miss.
+            _rb.SetRotation(0f);
+            _rb.angularVelocity = 0f;
+            RecenterToSpawn();
+        }
         bool perfect = absAngle <= perfectLandingAngle;
 
         var landing = new TrampolineLandingInfo
@@ -491,6 +505,31 @@ public class PlayerController : MonoBehaviour
 
         GameplayEventBus.RaiseTrampolineLanding(landing);
         if (perfect) GameplayEventBus.RaisePerfectLanding();
+    }
+
+    /// <summary>
+    /// Safety net under the pan: a dog that ends up below it, through the
+    /// surface or past its rim, has crashed wherever it is. Without this the
+    /// run never ended and the dog fell forever.
+    /// </summary>
+    bool FellThroughSurface()
+    {
+        if (AttractMode || playSurfaceCollider == null) return false;
+        if (CurrentReferenceY() > playSurfaceCollider.bounds.min.y - 1f) return false;
+
+        GameplayEventBus.RaiseTrampolineLanding(new TrampolineLandingInfo
+        {
+            Dog = this,
+            JumpHeight = Mathf.Max(0f, _peakY - _baselineY),
+            CompletedFullFlips = Mathf.FloorToInt(_airSpinDegrees / 330f),
+            LandingAngleDegreesFromUpright = AngleFromUpright(),
+            WasCleanLanding = false,
+            WasPerfectLanding = false,
+            WorldPosition = transform.position,
+            PeakWorldY = _peakY,
+        });
+        FallOff();
+        return true;
     }
 
     void FallOff()

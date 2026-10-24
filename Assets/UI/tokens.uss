@@ -80,4 +80,34 @@
      */
     --shadow-text: 0 2px 6px rgba(30, 15, 0, 0.55);
     --shadow-text-strong: 0 3px 10px rgba(30, 15, 0, 0.7);
+    /* Large glyphs: a wide blur runs past the glyph quads and gets cut off in a
+     * straight line (seen on the score counter). Keep the blur within the quad. */
+    --shadow-text-tight: 0 3px 3px rgba(30, 15, 0, 0.6);
+
+    /* ---- Sticker skin (menus) ---------------------------------------------
+     * Cream cards with the logo's thick purple ink, one orange accent. Matches
+     * the logo, the dog's rim and the LAND ON YOUR BUTT! tag. UI Toolkit has no
+     * box-shadow, so the "lift" is a deeper bottom border in --sticker-ink.
+     */
+    --sticker-ink: rgb(59, 33, 96);
+    --sticker-cream: rgb(255, 243, 220);
+    --sticker-head: rgb(122, 70, 184);
+    --sticker-sub: rgb(138, 111, 168);
+    --sticker-orange: rgb(255, 154, 60);
+    --sticker-chip: rgb(239, 226, 250);
+    --sticker-track: rgb(227, 212, 242);
+    --sticker-you: rgb(255, 212, 154);
+    --sticker-good: rgb(47, 143, 69);
+    --sticker-bad: rgb(200, 60, 60);
+    --sticker-scrim: rgba(22, 8, 40, 0.62);
+
+    /* ---- Recipe card -------------------------------------------------------
+     * The menus are recipe cards on the kitchen wall: tile-grid paper, a
+     * tilted orange title slip, tape on the corners, rubber-stamp buttons.
+     */
+    --card-paper: rgb(255, 250, 240);
+    --card-tile: rgb(255, 248, 234);
+    --card-tape: rgba(255, 200, 60, 0.65);
+    --card-tape-edge: rgba(59, 33, 96, 0.25);
+    --card-gold: rgb(255, 200, 60);
 }

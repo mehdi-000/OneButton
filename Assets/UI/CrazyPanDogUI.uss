@@ -83,23 +83,30 @@
     translate: 0 -50%;
 }
 
-/* play prompt */
-/* play prompt: on the dark pan surface, in the sticker's voice (cream over purple ink) */
+/* play prompt: an orange rubber stamp over the pan, like the buttons on
+   the cards. TitleButtShow swells it on the dog's beat. */
 .play-prompt {
     position: absolute;
-    left: 0;
-    right: 0;
-    top: 72.5%;
-    rotate: -3deg;
-    font-size: 16px;
-    -unity-font-style: bold;
-    color: rgb(255, 255, 255);
-    -unity-text-outline-width: 1.1px;
-    -unity-text-outline-color: rgb(255, 255, 255);   /* same colour as the fill: fakes a heavier weight */
+    left: 50%;
+    top: 70%;
+    translate: -50% 0;
+    padding: 8px 18px 4px;
+    background-color: var(--sticker-orange);
+    border-width: 4px;
+    border-color: var(--sticker-ink);
+    border-radius: 8px;
+    overflow: visible;
+}
+
+.play-prompt-text {
+    margin: 0;
+    padding: 0;
+    font-size: 26px;
+    -unity-font-definition: initial;
+    -unity-font: url("project://database/Assets/Fonts/LilitaOne-Regular.ttf");
+    color: var(--sticker-ink);
     -unity-text-align: middle-center;
-    text-shadow: 1px 2px 3px rgba(0, 0, 0, 0.75);
-    opacity: 1;
-    letter-spacing: 0.5px;
+    letter-spacing: 1px;
     white-space: nowrap;
 }
 
@@ -107,40 +114,76 @@
     /* opacity is driven by TitleButtShow on the title screen (fades with the dog's spin) */
 }
 
-.profile-chip {
-    position: absolute;
-    top: 5%;
-    right: 5%;
-    max-width: 42%;
-    background-color: var(--color-scrim-soft);
-    border-width: 2px;
-    border-color: rgba(255, 255, 255, 0.2);
-    border-radius: var(--radius-lg);
-    padding: var(--space-2) var(--space-3);
-    transition-property: background-color, border-color, scale;
+/* Title-screen chips (player, OPTIONS, SCORES) are small cream rubber stamps,
+   like the buttons on the recipe cards. The inner line is a .stamp-line child
+   added in code: UI Toolkit has no inset box-shadow. */
+.profile-chip,
+.corner-btn {
+    background-color: var(--sticker-cream);
+    border-width: 3px;
+    border-color: var(--sticker-ink);
+    border-radius: 7px;
+    padding: 10px 24px 8px;
+    margin: 0;
+    -unity-font-definition: initial;
+    -unity-font: url("project://database/Assets/Fonts/LilitaOne-Regular.ttf");
+    transition-property: scale, translate;
     transition-duration: 0.12s;
 }
 
-.profile-chip:hover {
-    background-color: rgba(255, 200, 60, 0.3);
-    border-color: rgba(255, 200, 60, 0.6);
+.profile-chip {
+    position: absolute;
+    top: 5.8%;
+    right: 5%;
+    max-width: 42%;
+    rotate: 3deg;   /* answers the tilted LAND ON YOUR BUTT tag */
+}
+
+.profile-chip:hover,
+.corner-btn:hover {
     scale: 1.05 1.05;
 }
 
-.profile-chip:active {
-    background-color: rgba(255, 200, 60, 0.5);
-    scale: 0.94 0.94;
+.profile-chip:active,
+.corner-btn:active {
+    scale: 0.95 0.95;
+    translate: 0 2px;
+}
+
+.profile-chip-label,
+.corner-btn-label {
+    margin: 0;
+    padding: 0;
+    font-size: 24px;
+    color: var(--sticker-ink);
+    -unity-text-align: middle-center;
+    letter-spacing: 1px;
 }
 
 .profile-chip-label {
-    font-size: var(--font-sm);
-    -unity-font-style: bold;
-    color: rgba(255, 255, 255, 0.95);
-    letter-spacing: 1px;
-    -unity-text-align: middle-center;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* Rubber stamp: square corners and a second ink line just inside the border. */
+.stamp-line {
+    position: absolute;
+    left: 3px;
+    top: 3px;
+    right: 3px;
+    bottom: 3px;
+    border-width: 2px;
+    border-color: var(--sticker-ink);
+    border-radius: 2px;
+}
+
+.stamp--small .stamp-line {
+    left: 2px;
+    top: 2px;
+    right: 2px;
+    bottom: 2px;
+    border-radius: 1px;
 }
 
 /* tutorial hint (title screen): a cream sticker tag with the logo's purple
@@ -192,98 +235,201 @@
     padding-bottom: 5%;
 }
 
-.corner-btn {
-    background-color: var(--color-scrim-soft);
-    border-width: 2px;
-    border-color: rgba(255, 255, 255, 0.2);
-    border-radius: var(--radius-lg);
-    padding: var(--space-2) var(--space-4);
-    transition-property: background-color, border-color, scale;
-    transition-duration: 0.12s;
-}
-
-.corner-btn:hover {
-    background-color: rgba(255, 200, 60, 0.3);
-    border-color: rgba(255, 200, 60, 0.6);
-    scale: 1.05 1.05;
-}
-
-.corner-btn:active {
-    background-color: rgba(255, 200, 60, 0.5);
-    scale: 0.94 0.94;
-}
-
-.corner-btn-label {
-    font-size: var(--font-sm);
-    -unity-font-style: bold;
-    color: rgba(255, 255, 255, 0.9);
-    letter-spacing: 2px;
-    -unity-text-align: middle-center;
-}
-
-/* ═══════════ OVERLAY SHARED ═══════════ */
+/* ═══════════ OVERLAY SHARED ═══════════
+   Recipe cards (look 6 of the menu mocks): tile-grid paper tilted a little,
+   an orange title slip hanging over the top edge, yellow tape on the two top
+   corners, orange rubber stamps as buttons. Every size is the mock's px at
+   the iPhone panel width (408), where one mock px is one panel px. */
 .overlay {
     position: absolute;
     left: 0;
     right: 0;
     top: 0;
     bottom: 0;
-    background-color: rgba(0, 0, 0, 0.7);
+    background-color: var(--sticker-scrim);
     align-items: center;
     justify-content: center;
-    padding: 6%;
+    padding: 16px;
+    -unity-font-definition: initial;
+    -unity-font: url("project://database/Assets/Fonts/LilitaOne-Regular.ttf");
 }
 
-.overlay-panel {
-    width: 88%;
-    max-width: 420px;
-    background-color: rgba(20, 15, 35, 0.96);
-    border-width: 2px;
-    border-color: var(--color-gold-a35);
-    border-radius: var(--radius-xl);
-    padding: var(--space-5) var(--space-4) var(--space-4);
+/* Headings and numbers are Lilita One; captions, names and running text use
+   Nunito ExtraBold, like the mock. All-Lilita reads heavy and crude. */
+.option-caption,
+.sound-pct,
+.credit-role,
+.credit-name,
+.stat-caption,
+.option-textfield .unity-text-field__input,
+.leaderboard-rank,
+.leaderboard-name,
+.leaderboard-score,
+.leaderboard-empty,
+.leaderboard-gc-label,
+.podium-name,
+.podium-score,
+.game-over-score-sub,
+.game-over-angle-value,
+.game-over-angle-safe,
+.game-over-tip,
+.game-over-extra-stats .end-stat-label {
+    -unity-font-definition: initial;
+    -unity-font: url("project://database/Assets/Fonts/Nunito-ExtraBold.ttf");
+}
+
+.overlay-panel,
+.game-over-card {
+    width: 341px;
+    max-width: 100%;
+    margin-top: 26px;
     flex-direction: column;
-    align-items: center;
+    align-items: stretch;
+    padding: 0;
+    background-color: var(--card-paper);
+    background-image: url("project://database/Assets/Textures/UI/CardGrid.png");
+    background-size: 34px 34px;
+    background-repeat: repeat repeat;
+    background-position-x: -2px;
+    background-position-y: 58px;
+    border-width: 4px;
+    border-bottom-width: 11px;
+    border-color: var(--sticker-ink);
+    border-radius: 24px;
+    rotate: -1.2deg;
+}
+
+/* Title slip and tape sit in a zero-height band on the card's top edge. It is
+   the last child so the slip draws over the player's avatar. */
+.card-band {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 0;
+    overflow: visible;
+}
+
+.card-tape {
+    position: absolute;
+    top: -14px;
+    width: 70px;
+    height: 22px;
+    background-color: var(--card-tape);
+    border-width: 2px;
+    border-color: var(--card-tape-edge);
+}
+
+.card-tape--l {
+    left: -14px;
+    rotate: -28deg;
+}
+
+.card-tape--r {
+    right: -14px;
+    rotate: 28deg;
 }
 
 .overlay-title {
-    font-size: var(--font-lg);
-    -unity-font-style: bold;
-    color: var(--color-gold);
+    position: absolute;
+    top: -30px;
+    left: 50%;
+    translate: -50% 0;
+    rotate: -3deg;
+    margin: 0;
+    padding: 7px 20px 3px;
+    background-color: var(--sticker-orange);
+    border-width: 4px;
+    border-bottom-width: 7px;
+    border-color: var(--sticker-ink);
+    border-radius: 12px;
+    font-size: 34px;
+    color: var(--sticker-ink);
+    letter-spacing: 1px;
+    white-space: nowrap;
     -unity-text-align: middle-center;
-    letter-spacing: 4px;
-    margin-bottom: var(--space-3);
-    text-shadow: var(--shadow-text);
 }
 
+.card-body {
+    flex-direction: column;
+    padding: 40px 18px 16px;
+}
+
+.card-body--player {
+    padding-top: 0;
+}
+
+.overlay-x {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    width: 30px;
+    height: 30px;
+    margin: 0;
+    padding: 0;
+    background-color: var(--sticker-cream);
+    border-width: 3px;
+    border-color: var(--sticker-ink);
+    border-radius: 15px;
+}
+
+/* Orange rubber stamp: square corners, inner ink line, tilted. */
 .overlay-close-btn {
-    margin-top: var(--space-4);
-    background-color: rgba(255, 165, 0, 0.22);
-    border-width: 2px;
-    border-color: rgba(255, 200, 60, 0.45);
-    border-radius: var(--radius-md);
-    padding: var(--space-2) 20%;
-    transition-property: background-color, scale, border-color;
+    align-self: center;
+    margin: 16px 0 0 0;
+    padding: 6px 30px 4px;
+    background-color: var(--sticker-orange);
+    border-width: 4px;
+    border-color: var(--sticker-ink);
+    border-radius: 8px;
+    transition-property: scale, translate;
     transition-duration: 0.12s;
 }
 
 .overlay-close-btn:hover {
-    background-color: rgba(255, 165, 0, 0.4);
-    border-color: rgb(255, 220, 100);
     scale: 1.04 1.04;
 }
 
 .overlay-close-btn:active {
-    background-color: rgba(255, 165, 0, 0.6);
-    scale: 0.95 0.95;
+    scale: 0.96 0.96;
+    translate: 0 2px;
 }
 
 .overlay-close-label {
-    font-size: var(--font-sm);
-    -unity-font-style: bold;
-    color: rgb(255, 255, 255);
-    letter-spacing: 3px;
+    margin: 0;
+    padding: 0;
+    font-size: 23px;
+    color: var(--sticker-ink);
+    letter-spacing: 1px;
     -unity-text-align: middle-center;
+}
+
+.option-caption {
+    margin: 0 0 6px 0;
+    padding: 0;
+    font-size: 13px;
+    color: var(--sticker-sub);
+    letter-spacing: 1.5px;
+}
+
+.options-actions {
+    flex-direction: row;
+    justify-content: center;
+    margin-top: 16px;
+}
+
+.options-actions .overlay-close-btn {
+    margin: 0 6px;
+}
+
+.overlay-close-btn--light {
+    background-color: var(--sticker-cream);
+}
+
+.card-rule {
+    height: 2px;
+    margin: 16px 0 14px 0;
+    background-color: var(--sticker-track);
 }
 
 /* ═══════════ OPTIONS ═══════════ */
@@ -291,222 +437,534 @@
     flex-direction: row;
     align-items: center;
     width: 100%;
-    margin-bottom: var(--space-3);
 }
 
-.option-label {
-    font-size: var(--font-sm);
-    -unity-font-style: bold;
-    color: rgb(220, 220, 230);
-    width: 28%;
-    letter-spacing: 2px;
+/* The speaker is the mute switch; the slider greys out while muted and
+   dragging it up turns the sound back on. One state instead of two. */
+.sound-toggle {
+    width: 45px;
+    height: 45px;
+    flex-shrink: 0;
+    margin: 0 12px 0 0;
+    padding: 0;
+    background-color: var(--sticker-chip);
+    border-width: 4px;
+    border-color: var(--sticker-ink);
+    border-radius: 11px;
+    transition-property: scale;
+    transition-duration: 0.12s;
+}
+
+.sound-toggle:active {
+    scale: 0.92 0.92;
+}
+
+.sound-muted .sound-toggle {
+    background-color: var(--sticker-track);
 }
 
 .option-slider {
     flex-grow: 1;
-    margin-left: 8px;
-}
-
-.option-slider .unity-base-slider__dragger {
-    width: 28px;
-    height: 28px;
-    border-radius: 14px;
-    background-color: rgb(255, 200, 60);
-    border-width: 2px;
-    border-color: rgb(200, 140, 20);
-    transition-property: background-color, border-color, scale;
-    transition-duration: 0.12s;
-}
-
-.option-slider:hover .unity-base-slider__dragger {
-    background-color: rgb(255, 220, 100);
-    border-color: rgb(255, 240, 130);
-    scale: 1.08 1.08;
-}
-
-.option-slider:active .unity-base-slider__dragger {
-    background-color: rgb(200, 140, 20);
-    border-color: rgb(140, 90, 0);
-    scale: 0.94 0.94;
-}
-
-.option-textfield {
-    flex-grow: 1;
-    margin-left: 8px;
-}
-
-.option-textfield .unity-text-field__input {
-    background-color: rgba(255, 255, 255, 0.08);
-    border-width: 2px;
-    border-color: rgba(255, 200, 60, 0.35);
-    border-radius: 10px;
-    padding: 6px 10px;
-    color: rgb(240, 240, 250);
-    font-size: 16px;
-    -unity-font-style: bold;
-}
-
-.option-textfield .unity-text-field__input:hover {
-    border-color: rgba(255, 220, 100, 0.7);
-}
-
-.option-textfield .unity-text-field__input:focus {
-    border-color: rgb(255, 220, 100);
+    margin: 0;
 }
 
 .option-slider .unity-base-slider__tracker {
-    height: 8px;
-    border-radius: 4px;
-    background-color: rgba(255, 255, 255, 0.15);
-    margin-top: -4px;
-    transition-property: background-color;
+    height: 12px;
+    margin-top: -6px;
+    border-width: 0;
+    border-radius: 6px;
+    background-color: var(--sticker-track);
+}
+
+.option-slider .unity-base-slider__fill {
+    background-color: var(--sticker-orange);
+    border-radius: 6px;
+}
+
+.option-slider .unity-base-slider__dragger {
+    width: 26px;
+    height: 26px;
+    margin-top: -13px;
+    border-radius: 13px;
+    border-width: 4px;
+    border-color: var(--sticker-ink);
+    background-color: var(--sticker-cream);
+    transition-property: scale;
     transition-duration: 0.12s;
 }
 
-.option-slider:hover .unity-base-slider__tracker {
-    background-color: rgba(255, 255, 255, 0.28);
+.option-slider:active .unity-base-slider__dragger {
+    scale: 1.12 1.12;
+}
+
+.sound-muted .option-slider .unity-base-slider__fill {
+    background-color: var(--sticker-sub);
+    opacity: 0.35;
+}
+
+.sound-muted .option-slider .unity-base-slider__dragger {
+    border-color: var(--sticker-sub);
+}
+
+.sound-pct {
+    width: 34px;
+    flex-shrink: 0;
+    margin: 0 0 0 12px;
+    padding: 0;
+    font-size: 18px;
+    color: var(--sticker-sub);
+    -unity-text-align: middle-right;
+}
+
+.credits-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: space-between;
+}
+
+.credit-card {
+    width: 148px;
+    flex-grow: 0;
+    margin-bottom: 8px;
+    padding: 7px 10px 8px;
+    background-color: var(--card-tile);
+    border-width: 3px;
+    border-color: var(--sticker-ink);
+    border-radius: 12px;
+}
+
+.credit-role {
+    margin: 0;
+    padding: 0;
+    font-size: 11px;
+    color: var(--sticker-head);
+    letter-spacing: 1.5px;
+}
+
+.credit-name {
+    margin: 0;
+    padding: 0;
+    font-size: 14px;
+    color: var(--sticker-ink);
+    white-space: nowrap;
+}
+
+/* ═══════════ PLAYER ═══════════ */
+.player-avatar {
+    align-self: center;
+    width: 98px;
+    height: 98px;
+    border-width: 4px;
+    border-color: var(--sticker-ink);
+    border-radius: 49px;
+    background-color: var(--sticker-chip);
+    background-image: url("project://database/Assets/Textures/UI/DogHead.png");
+    background-size: 82% auto;
+    background-repeat: no-repeat no-repeat;
+    background-position-x: center;
+    background-position-y: 30%;
+}
+
+.player-name-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin-top: 10px;
+}
+
+.player-name {
+    margin: 0;
+    padding: 0;
+    font-size: 30px;
+    color: var(--sticker-ink);
+    white-space: nowrap;
+}
+
+.name-edit {
+    width: 28px;
+    height: 28px;
+    margin: 0 0 0 10px;
+    padding: 0;
+    background-color: var(--sticker-orange);
+    border-width: 3px;
+    border-color: var(--sticker-ink);
+    border-radius: 8px;
+}
+
+.name-edit:active {
+    scale: 0.92 0.92;
+}
+
+.option-textfield {
+    margin: 0 0 var(--space-4) 0;
+}
+
+.option-textfield .unity-text-field__input {
+    background-color: var(--sticker-chip);
+    border-width: 4px;
+    border-color: var(--sticker-ink);
+    border-radius: 12px;
+    padding: 8px 12px;
+    color: var(--sticker-ink);
+    font-size: 20px;
+}
+
+.stat-row {
+    flex-direction: row;
+    margin: 16px -4px 0 -4px;
+}
+
+.stat-tile {
+    flex-grow: 1;
+    flex-basis: 0;
+    align-items: center;
+    margin: 0 4px;
+    padding: 10px 4px 8px;
+    background-color: var(--card-tile);
+    border-width: 3px;
+    border-color: var(--sticker-ink);
+    border-radius: 12px;
+}
+
+.stat-value {
+    margin: 0;
+    padding: 0;
+    font-size: 26px;
+    color: var(--sticker-ink);
+    -unity-text-align: middle-center;
+}
+
+.stat-caption {
+    margin: 0;
+    padding: 0;
+    font-size: 11px;
+    color: var(--sticker-sub);
+    letter-spacing: 1.5px;
+    -unity-text-align: middle-center;
 }
 
 /* ═══════════ LEADERBOARD ═══════════ */
 .leaderboard-list {
     width: 100%;
     flex-direction: column;
-    overflow: visible;
 }
 
 .leaderboard-row {
     flex-direction: row;
     align-items: center;
-    padding: 8px 10px;
-    margin-bottom: 4px;
-    border-radius: 8px;
-    border-width: 2px;
+    margin-bottom: 5px;
+    padding: 5px 10px;
+    border-width: 4px;
     border-color: transparent;
-    background-color: rgba(255, 255, 255, 0.04);
-    overflow: visible;
-    min-height: 30px;
-}
-
-.leaderboard-row-top {
-    background-color: rgba(255, 200, 60, 0.1);
+    border-radius: 10px;
 }
 
 .leaderboard-rank {
-    font-size: var(--font-xs);
-    -unity-font-style: bold;
-    color: rgba(255, 200, 60, 0.85);
-    width: 32px;
-    min-width: 32px;
-    -unity-text-align: middle-left;
-    overflow: visible;
+    width: 34px;
     flex-shrink: 0;
+    margin: 0;
+    padding: 0;
+    font-size: 13px;
+    color: var(--sticker-sub);
+    -unity-text-align: middle-left;
 }
 
 .leaderboard-name {
-    font-size: var(--font-xs);
-    color: rgba(220, 225, 240, 0.85);
     flex-grow: 1;
     flex-shrink: 1;
+    margin: 0 var(--space-2) 0 0;
+    padding: 0;
+    font-size: 15px;
+    color: var(--sticker-ink);
     -unity-text-align: middle-left;
     white-space: nowrap;
     /* hidden + ellipsis, NOT visible: flexbox shrinks the box but visible
        overflow still paints the full name straight over the score. */
     overflow: hidden;
     text-overflow: ellipsis;
-    padding-top: 1px;
-    padding-bottom: 1px;
-    margin-right: 8px;
 }
 
 .leaderboard-score {
-    font-size: var(--font-xs);
-    -unity-font-style: bold;
-    color: rgb(255, 200, 60);
-    -unity-text-align: middle-right;
-    min-width: 36px;
-    overflow: visible;
     flex-shrink: 0;
+    margin: 0;
+    padding: 0;
+    font-size: 15px;
+    color: var(--sticker-ink);
+    -unity-text-align: middle-right;
 }
 
-/* ═══════════ GAME OVER ═══════════ */
-.overlay-game-over {
-    background-color: rgba(10, 5, 18, 0.78);
+.leaderboard-row-you {
+    background-color: var(--sticker-you);
+    border-color: var(--sticker-ink);
 }
 
-/* Narrower than before (was 78% / max 380px on a 450 panel ≈ 84% of the screen):
-   the card should present the result, not wall off the game behind it. */
-.game-over-card {
-    flex-direction: column;
-    align-items: center;
-    padding: var(--space-5) var(--space-5);
-    background-color: rgba(18, 10, 32, 0.95);
-    border-width: 3px;
-    border-color: var(--color-gold-a50);
-    border-radius: var(--radius-2xl);
-    max-width: 330px;
-    width: 70%;
+.leaderboard-row-you .leaderboard-rank {
+    color: var(--sticker-ink);
 }
 
-.game-over-score-block {
-    flex-direction: column;
-    align-items: center;
+.leaderboard-row-dim {
+    opacity: 1;
+}
+
+/* Game over: the neighbours are read at a glance, so full ink and a size up. */
+.game-over-leaderboard .leaderboard-rank {
+    font-size: 15px;
+    color: var(--sticker-head);
+}
+
+.game-over-leaderboard .leaderboard-name,
+.game-over-leaderboard .leaderboard-score {
+    font-size: 17px;
+}
+
+.game-over-leaderboard .leaderboard-row-you .leaderboard-rank {
+    color: var(--sticker-ink);
+}
+
+.leaderboard-empty {
+    margin: var(--space-3) 0;
+    font-size: var(--font-sm);
+    color: var(--sticker-sub);
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+/* Top three stand on a podium, each with a dog head; the rest list below. */
+.podium {
+    flex-direction: row;
+    align-items: flex-end;
     width: 100%;
-    margin-bottom: 10px;
+    padding: 0 4px;
+}
+
+.podium-col {
+    flex-grow: 1;
+    flex-basis: 0;
+    align-items: center;
+    margin: 0 3px;
+}
+
+.podium-col--1 {
+    flex-grow: 1.08;
+}
+
+.podium-medal {
+    width: 34px;
+    height: 34px;
+    margin-bottom: 2px;
+    border-width: 3px;
+    border-color: var(--sticker-ink);
+    border-radius: 17px;
+    background-color: var(--sticker-chip);
+    background-image: url("project://database/Assets/Textures/UI/DogHead.png");
+    background-size: 80% auto;
+    background-repeat: no-repeat no-repeat;
+    background-position-x: center;
+    background-position-y: 30%;
+}
+
+.podium-col--1 .podium-medal {
+    width: 40px;
+    height: 40px;
+    border-radius: 20px;
+    background-color: var(--card-gold);
+}
+
+.podium-name {
+    max-width: 100%;
+    margin: 0;
+    padding: 0 var(--space-1);
+    font-size: 14px;
+    color: var(--sticker-ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    border-radius: var(--radius-sm);
+}
+
+.podium-you .podium-name {
+    background-color: var(--sticker-you);
+}
+
+.podium-score {
+    margin: 0 0 4px 0;
+    padding: 0;
+    font-size: 11px;
+    color: var(--sticker-sub);
+}
+
+.podium-block {
+    width: 100%;
+    align-items: center;
+    justify-content: center;
+    border-width: 4px;
+    border-bottom-width: 0;
+    border-color: var(--sticker-ink);
+    border-top-left-radius: 10px;
+    border-top-right-radius: 10px;
+}
+
+.podium-block-label {
+    margin: 0;
+    padding: 0;
+    font-size: 32px;
+    color: var(--sticker-ink);
+}
+
+.podium-col--1 .podium-block { height: 82px; background-color: var(--card-gold); }
+.podium-col--2 .podium-block { height: 57px; background-color: rgb(220, 214, 234); }
+.podium-col--3 .podium-block { height: 41px; background-color: rgb(240, 167, 106); }
+
+.leaderboard-rest {
+    width: 100%;
+    padding-top: 6px;
+    border-top-width: 4px;
+    border-color: var(--sticker-ink);
+}
+
+.leaderboard-gc {
+    align-self: center;
+    margin: 10px 0 0 0;
+    padding: 0;
+    background-color: transparent;
+    border-width: 0;
+}
+
+.leaderboard-gc-label {
+    margin: 0;
+    padding: 0;
+    font-size: 13px;
+    color: var(--sticker-sub);
+    letter-spacing: 1.5px;
+}
+
+/* ═══════════ GAME OVER ═══════════
+   Score big at the top, NEW BEST! as a sash over the corner, the crash
+   explained (you vs. butt first), height and rank, your neighbours on the
+   board, then TRY AGAIN and share. */
+.overlay-game-over {
+    background-color: var(--sticker-scrim);
+}
+
+.game-over-band {
+    height: 92px;
+}
+
+/* E2: the score IS the title slip, big, over the card's top edge. */
+.game-over-score-block {
+    position: absolute;
+    top: -40px;
+    left: 50%;
+    translate: -50% 0;
+    rotate: -3deg;
+    align-items: center;
+    padding: 10px 18px 6px;
+    background-color: var(--sticker-orange);
+    border-width: 4px;
+    border-bottom-width: 8px;
+    border-color: var(--sticker-ink);
+    border-radius: 14px;
+}
+
+.game-over-card .end-new-best {
+    position: absolute;
+    top: 10px;
+    left: -30px;
+    width: 130px;
+    rotate: -30deg;
+    margin: 0;
+    padding: 0;
+    font-size: 14px;
+    color: var(--sticker-ink);
+    background-color: var(--sticker-orange);
+    border-width: 3px 0;
+    border-color: var(--sticker-ink);
+    border-radius: 0;
+    letter-spacing: 1px;
+    -unity-text-align: middle-center;
 }
 
 .game-over-score {
-    font-size: var(--font-2xl);
-    -unity-font-style: bold;
-    /* Max height keeps the HUD's soft white; blue is reserved for the MAX
-       ledger row and its flying chips, where it has to read against gold. */
-    color: rgb(210, 235, 255);
+    margin: 0;
+    padding: 0;
+    font-size: 66px;
+    color: var(--sticker-ink);
+    white-space: nowrap;
     -unity-text-align: middle-center;
-    text-shadow: var(--shadow-text);
-    letter-spacing: 2px;
-    margin-bottom: -4px;
 }
 
 .game-over-score-sub {
-    font-size: var(--font-sm);
-    -unity-font-style: bold;
-    color: rgba(210, 235, 255, 0.7);
-    letter-spacing: 6px;
+    margin: 2px 0 0 0;
+    padding: 0;
+    font-size: 13px;
+    color: var(--sticker-ink);
+    letter-spacing: 4px;
+    white-space: nowrap;
     -unity-text-align: middle-center;
-    text-shadow: var(--shadow-text);
-    margin-bottom: 2px;
 }
 
-.game-over-rank-badge {
-    flex-direction: column;
+/* The crash explained: your dog at the angle it hit the pan, next to the
+   dog standing on its butt. */
+.game-over-angle-row {
+    flex-direction: row;
+    justify-content: space-between;
+    width: 100%;
+}
+
+.compare-tile {
+    width: 148px;
     align-items: center;
-    align-self: center;
-    width: auto;
-    min-width: 120px;
-    margin-top: 4px;
-    margin-bottom: 10px;
-    padding: 6px 14px 8px;
-    border-width: 2px;
-    border-color: rgba(255, 200, 60, 0.55);
-    border-radius: 14px;
-    background-color: rgba(255, 200, 60, 0.08);
+    padding: 4px 4px 6px;
+    background-color: var(--card-tile);
+    border-width: 3px;
+    border-color: var(--sticker-ink);
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+.compare-dog {
+    width: 30px;
+    height: 64px;
+    margin: 4px 0 0;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.compare-floor {
+    width: 72%;
+    height: 4px;
+    margin-bottom: 4px;
+    border-radius: 2px;
+    background-color: var(--sticker-track);
+}
+
+.game-over-angle-value,
+.game-over-angle-safe {
+    margin: 0;
+    padding: 0;
+    font-size: 14px;
+    letter-spacing: 1px;
+    -unity-text-align: middle-center;
+}
+
+.game-over-angle-value { color: var(--sticker-bad); }
+.game-over-angle-safe { color: var(--sticker-good); }
+
+.game-over-tip {
+    margin: 10px 0 0 0;
+    padding: 0;
+    font-size: 14px;
+    color: var(--sticker-ink);
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.game-over-chips {
+    flex-direction: row;
+    margin: 12px -4px 10px -4px;
 }
 
 .game-over-rank-badge-top {
-    border-color: rgb(255, 220, 100);
-    background-color: rgba(255, 200, 60, 0.22);
-}
-
-.game-over-rank-badge-top .game-over-rank-number {
-    color: rgb(255, 240, 120);
-}
-
-.game-over-rank-caption {
-    font-size: var(--font-2xs);
-    -unity-font-style: bold;
-    color: rgba(255, 235, 170, 0.85);
-    letter-spacing: 3px;
-    -unity-text-align: middle-center;
-    margin-bottom: 0;
+    background-color: rgb(255, 224, 140);
 }
 
 .game-over-rank-value-row {
@@ -515,123 +973,33 @@
     justify-content: center;
 }
 
-.game-over-rank-hash {
-    font-size: var(--font-xl);
-    -unity-font-style: bold;
-    color: rgb(255, 200, 60);
-    -unity-text-align: middle-right;
-    margin-right: 0;
-    text-shadow: var(--shadow-text);
-}
-
+.game-over-rank-hash,
 .game-over-rank-number {
-    font-size: var(--font-xl);
-    -unity-font-style: bold;
-    color: rgb(255, 255, 255);
-    -unity-text-align: middle-left;
-    letter-spacing: -1px;
-    text-shadow: var(--shadow-text);
+    margin: 0;
+    padding: 0;
+    font-size: 26px;
+    color: var(--sticker-ink);
 }
 
 .game-over-rank-fallback {
-    font-size: var(--font-xs);
-    -unity-font-style: bold;
-    color: rgba(220, 230, 255, 0.95);
+    margin: 0;
+    padding: 0;
+    font-size: 26px;
+    color: var(--sticker-ink);
+    white-space: nowrap;
     -unity-text-align: middle-center;
-    letter-spacing: 1px;
-    margin-top: 2px;
 }
 
 .game-over-leaderboard {
     width: 100%;
-    margin-bottom: 12px;
-    overflow: visible;
-}
-
-.leaderboard-row-you {
-    background-color: rgba(255, 200, 60, 0.15);
-    border-color: rgba(255, 200, 60, 0.45);
-}
-
-.game-over-leaderboard .leaderboard-row-you {
-    background-color: rgba(80, 190, 255, 0.22);
-    border-width: 2px;
-    border-color: rgba(120, 220, 255, 0.7);
-}
-
-.game-over-leaderboard .leaderboard-row-you .leaderboard-rank {
-    color: rgb(160, 235, 255);
-}
-
-.game-over-leaderboard .leaderboard-row-you .leaderboard-name {
-    color: rgb(220, 245, 255);
-    -unity-font-style: bold;
-}
-
-.game-over-leaderboard .leaderboard-row-you .leaderboard-score {
-    color: rgb(140, 255, 220);
-}
-
-.game-over-angle-row {
-    flex-direction: column;
-    align-items: center;
-    width: 100%;
-    margin-top: 2px;
-    margin-bottom: 10px;
-    padding: 4px 14px 10px;
-    border-radius: 12px;
-    border-width: 2px;
-    border-color: rgba(255, 110, 110, 0.55);
-    background-color: rgba(160, 30, 30, 0.18);
-}
-
-.game-over-angle-caption {
-    font-size: var(--font-2xs);
-    -unity-font-style: bold;
-    color: rgba(255, 180, 180, 0.85);
-    letter-spacing: 4px;
-    -unity-text-align: middle-center;
-    text-shadow: var(--shadow-text);
-    margin-bottom: 4px;
-}
-
-/* Value and the SAFE hint stack vertically — the hint used to be absolutely
-   positioned next to the big number and collided with it on device. */
-.game-over-angle-values {
-    position: relative;
-    width: 100%;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    margin-top: -8px;
-}
-
-.game-over-angle-value {
-    font-size: var(--font-lg);
-    -unity-font-style: bold;
-    color: rgb(255, 130, 130);
-    -unity-text-align: middle-center;
-    text-shadow: var(--shadow-text);
-    letter-spacing: 1px;
-    -unity-text-align: middle-center;
-}
-
-.game-over-angle-safe {
-    font-size: var(--font-2xs);
-    -unity-font-style: bold;
-    color: rgba(255, 220, 60, 0.65);
-    letter-spacing: 2px;
-    -unity-text-align: middle-center;
-    text-shadow: var(--shadow-text);
-    margin-top: -2px;
+    margin-bottom: 1px;
 }
 
 .game-over-extra-stats {
     flex-direction: column;
     align-items: stretch;
     width: 100%;
-    margin-top: 6px;
-    margin-bottom: 10px;
+    margin-bottom: var(--space-3);
 }
 
 .game-over-extra-stats .end-stat-row {
@@ -639,82 +1007,81 @@
     justify-content: space-between;
     align-items: center;
     width: 100%;
-    margin-bottom: 6px;
-    padding: 5px 10px;
-    border-radius: 8px;
-    background-color: rgba(255, 200, 60, 0.06);
-    border-width: 1px;
-    border-color: rgba(255, 200, 60, 0.18);
+    margin-bottom: var(--space-1);
+    padding: 4px 10px;
+    border-radius: var(--radius-md);
+    background-color: var(--card-tile);
 }
 
 .game-over-extra-stats .end-stat-label {
     font-size: var(--font-xs);
-    -unity-font-style: bold;
-    color: rgba(220, 220, 230, 0.85);
-    letter-spacing: 4px;
+    color: var(--sticker-sub);
+    letter-spacing: 2px;
 }
 
 .game-over-extra-stats .end-stat-value {
     font-size: var(--font-md);
-    -unity-font-style: bold;
-    color: rgb(255, 255, 255);
+    color: var(--sticker-ink);
     -unity-text-align: middle-right;
-    text-shadow: var(--shadow-text);
 }
 
 .game-over-extra-stats .end-stat-value-accent {
-    color: rgb(255, 220, 60);
+    color: var(--sticker-orange);
 }
 
-.end-new-best {
-    margin-top: 4px;
-    margin-bottom: 10px;
-    padding: var(--space-1) var(--space-3);
-    font-size: var(--font-sm);
-    -unity-font-style: bold;
-    color: rgb(40, 25, 0);
-    background-color: rgb(255, 220, 60);
-    border-radius: 10px;
-    -unity-text-align: middle-center;
-    letter-spacing: 6px;
-}
-
-.game-over-divider {
-    width: 60%;
-    height: 2px;
-    background-color: rgba(255, 200, 60, 0.22);
-    border-radius: 1px;
-    margin-bottom: 18px;
+.game-over-actions {
+    flex-direction: row;
+    align-items: center;
+    width: 100%;
+    margin-top: 6px;
 }
 
 .game-over-restart-btn {
-    width: 100%;
-    background-color: var(--color-gold-a18);
-    border-width: 2px;
-    border-color: var(--color-gold-a60);
-    border-radius: var(--radius-xl);
-    padding: var(--space-3) var(--space-2);
-    transition-property: background-color, scale, border-color;
+    flex-grow: 1;
+    margin: 0;
+    padding: 6px 10px 4px;
+    background-color: var(--sticker-orange);
+    border-width: 4px;
+    border-color: var(--sticker-ink);
+    border-radius: 8px;
+    transition-property: scale, translate;
     transition-duration: 0.12s;
 }
 
 .game-over-restart-btn:hover {
-    background-color: rgba(255, 200, 60, 0.35);
-    border-color: rgb(255, 220, 100);
-    scale: 1.04 1.04;
+    scale: 1.03 1.03;
 }
 
 .game-over-restart-btn:active {
-    background-color: rgba(255, 200, 60, 0.5);
-    scale: 0.95 0.95;
+    scale: 0.96 0.96;
+    translate: 0 2px;
 }
 
 .game-over-restart-label {
-    font-size: var(--font-md);
-    -unity-font-style: bold;
-    color: rgb(255, 255, 255);
-    letter-spacing: 4px;
+    margin: 0;
+    padding: 0;
+    font-size: 23px;
+    color: var(--sticker-ink);
+    letter-spacing: 1px;
     -unity-text-align: middle-center;
+}
+
+.game-over-share-btn {
+    width: 52px;
+    height: 52px;
+    flex-shrink: 0;
+    margin: 0 0 0 12px;
+    padding: 0;
+    background-color: var(--sticker-cream);
+    border-width: 4px;
+    border-color: var(--sticker-ink);
+    border-radius: 8px;
+    transition-property: scale;
+    transition-duration: 0.12s;
+}
+
+.game-over-share-btn:active {
+    scale: 0.92 0.92;
 }
 
 /* ═══════════ IN-GAME HUD ═══════════ */
@@ -1676,7 +2043,7 @@
     -unity-font-style: bold;
     color: var(--color-gold-bright);
     letter-spacing: 1px;
-    text-shadow: var(--shadow-text-strong);
+    text-shadow: var(--shadow-text-tight);
     -unity-text-align: middle-right;
 }
 
@@ -1685,7 +2052,7 @@
     -unity-font-style: bold;
     color: rgb(255, 140, 60);
     letter-spacing: 1px;
-    text-shadow: var(--shadow-text-strong);
+    text-shadow: var(--shadow-text-tight);
     margin-left: var(--space-2);
 }
 
@@ -1780,3 +2147,346 @@
     margin-top: 0;
     margin-bottom: 2px;
 }
+
+/* ═══════════ FIRST JUMP GUIDE ═══════════
+   The gull from story mode explains in a recipe box at the bottom; a drawn
+   finger above it shows press, hold and let go. Sizes are the storyboard's
+   px at the 408-wide phone panel. */
+.guide-root {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    -unity-font-definition: initial;
+    -unity-font: url("project://database/Assets/Fonts/LilitaOne-Regular.ttf");
+}
+
+.guide-status {
+    position: absolute;
+    left: 50%;
+    top: 104px;
+    translate: -50% 0;
+    margin: 0;
+    padding: 5px 10px 3px;
+    font-size: 14px;
+    color: var(--sticker-cream);
+    background-color: var(--sticker-ink);
+    border-radius: 6px;
+    letter-spacing: 2px;
+}
+
+.guide-finger {
+    position: absolute;
+    left: 50%;
+    bottom: 153px;
+    width: 96px;
+    height: 120px;
+    margin-left: -48px;
+}
+
+.guide-hand {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 96px;
+    height: 120px;
+}
+
+/* ripples spread from the fingertip */
+.guide-ripple {
+    position: absolute;
+    left: 13px;
+    top: 9px;
+    width: 70px;
+    height: 70px;
+    border-width: 4px;
+    border-color: var(--sticker-cream);
+    border-radius: 35px;
+}
+
+.guide-arrow {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -44px;
+    margin: 0;
+    padding: 0;
+    font-size: 30px;
+    color: var(--sticker-cream);
+    -unity-text-align: middle-center;
+    -unity-text-outline-width: 5px;
+    -unity-text-outline-color: var(--sticker-ink);
+}
+
+.guide-box {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 30px;
+    min-height: 124px;
+    padding: 18px 16px 14px 112px;
+    background-color: var(--card-paper);
+    background-image: url("project://database/Assets/Textures/UI/CardGrid.png");
+    background-size: 34px 34px;
+    background-repeat: repeat repeat;
+    border-width: 4px;
+    border-bottom-width: 10px;
+    border-color: var(--sticker-ink);
+    border-radius: 18px;
+    rotate: -1deg;
+    justify-content: center;
+}
+
+.guide-box-tape {
+    position: absolute;
+    top: -12px;
+    right: 24px;
+    width: 64px;
+    height: 20px;
+    background-color: var(--card-tape);
+    border-width: 2px;
+    border-color: var(--card-tape-edge);
+    rotate: 8deg;
+}
+
+.guide-box-portrait {
+    position: absolute;
+    left: 10px;
+    top: -30px;
+    width: 92px;
+    height: 92px;
+    border-width: 4px;
+    border-color: var(--sticker-ink);
+    border-radius: 46px;
+    background-color: rgb(233, 243, 255);
+    background-image: url("project://database/Assets/Textures/Vogel1.png");
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.guide-box-name {
+    position: absolute;
+    left: 112px;
+    top: -18px;
+    margin: 0;
+    padding: 4px 10px 1px;
+    font-size: 16px;
+    color: var(--sticker-ink);
+    background-color: var(--sticker-orange);
+    border-width: 3px;
+    border-color: var(--sticker-ink);
+    border-radius: 7px;
+    rotate: -3deg;
+}
+
+.guide-box-text {
+    margin: 0;
+    padding: 0;
+    font-size: 21px;
+    color: var(--sticker-ink);
+    white-space: normal;
+    -unity-font-definition: initial;
+    -unity-font: url("project://database/Assets/Fonts/Nunito-ExtraBold.ttf");
+}
+
+/* jump 3: one LET GO! stamp beside the dog */
+.guide-letgo {
+    position: absolute;
+    margin: 0;
+    padding: 6px 12px 3px;
+    font-size: 22px;
+    color: var(--sticker-ink);
+    background-color: var(--sticker-orange);
+    border-width: 4px;
+    border-color: var(--sticker-ink);
+    border-radius: 8px;
+    rotate: -6deg;
+}
+
+/* ═══════════ RECIPE HUD ═══════════
+   The in-game read-outs in the menus' look (mock C): the score on a small
+   recipe card with tape, the flip ring as an orange arc with an ink outline,
+   numbers in Lilita with an ink outline instead of drop shadows. Only the
+   look lives here — what is counted and when is untouched.
+   Placed last so it beats the tier rules above at equal specificity. */
+.game-hud,
+.combo-panel,
+.flip-combo-world-root,
+.fly-chip,
+.perfect-gate,
+.landing-slip,
+.combo-popup-perfect {
+    -unity-font-definition: initial;
+    -unity-font: url("project://database/Assets/Fonts/LilitaOne-Regular.ttf");
+}
+
+.altitude-hud-wrap {
+    left: 16px;
+    top: 4%;
+}
+
+.altitude-label {
+    padding: 6px 12px 3px;
+    font-size: 20px;
+    -unity-font-style: normal;
+    color: var(--sticker-ink);
+    background-color: var(--sticker-cream);
+    border-width: 3px;
+    border-color: var(--sticker-ink);
+    border-radius: 7px;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+    -unity-font-definition: initial;
+    -unity-font: url("project://database/Assets/Fonts/LilitaOne-Regular.ttf");
+}
+
+.combo-panel {
+    right: 16px;
+    top: 3.5%;
+    width: 150px;
+    max-width: none;
+    align-items: stretch;
+    padding: 8px 12px 6px;
+    background-color: var(--card-paper);
+    background-image: url("project://database/Assets/Textures/UI/CardGrid.png");
+    background-size: 22px 22px;
+    background-repeat: repeat repeat;
+    border-width: 4px;
+    border-bottom-width: 8px;
+    border-color: var(--sticker-ink);
+    border-radius: 14px;
+    rotate: 2deg;
+}
+
+.combo-tape {
+    position: absolute;
+    top: -14px;
+    left: 40px;
+    width: 60px;
+    height: 18px;
+    background-color: var(--card-tape);
+    border-width: 2px;
+    border-color: var(--card-tape-edge);
+    rotate: -6deg;
+}
+
+.combo-panel-main {
+    align-items: stretch;
+}
+
+.combo-panel-total-row {
+    justify-content: space-between;
+    align-items: center;
+}
+
+.combo-panel-total {
+    margin: 0;
+    padding: 0;
+    font-size: 38px;
+    -unity-font-style: normal;
+    letter-spacing: 0;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+    -unity-text-align: middle-left;
+}
+
+.combo-panel-mult {
+    margin: 0 0 0 4px;
+    padding: 0;
+    font-size: 22px;
+    -unity-font-style: normal;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+    -unity-text-outline-width: 3px;
+    -unity-text-outline-color: var(--sticker-ink);
+}
+
+.combo-panel-rows {
+    align-items: stretch;
+}
+
+.combo-ledger-row {
+    margin: 0;
+    padding: 0;
+    font-size: 13px;
+    color: var(--sticker-ink);
+    letter-spacing: 1px;
+    -unity-text-align: middle-left;
+    -unity-font-definition: initial;
+    -unity-font: url("project://database/Assets/Fonts/Nunito-ExtraBold.ttf");
+}
+
+/* flying chips, the perfect ×2 gate */
+.fly-chip {
+    -unity-font-style: normal;
+    -unity-text-outline-width: 4px;
+    -unity-text-outline-color: var(--sticker-ink);
+}
+
+/* A: perfect ×2 is a pink stamp inside the score card */
+.perfect-gate {
+    -unity-font-style: normal;
+    -unity-text-align: middle-center;
+    padding: 2px 0 0 0;
+    background-color: rgb(255, 111, 181);
+    border-width: 3px;
+    border-color: var(--sticker-ink);
+    border-radius: 7px;
+    rotate: -8deg;
+}
+
+/* the bubble beside the dog: no glow discs, the count as a sticker number */
+.live-flip-stack .live-flip-aura {
+    display: none;
+}
+
+.live-flip-stack .live-flip-label {
+    -unity-font-style: normal;
+    -unity-text-outline-width: 12px;
+    -unity-text-outline-color: var(--sticker-ink);
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+.live-flip-stack .live-flip-milestone,
+.live-flip-stack .combo-dogs-chip {
+    -unity-font-style: normal;
+    -unity-text-outline-width: 10px;
+    -unity-text-outline-color: var(--sticker-ink);
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+}
+
+/* L1: what a landing adds, big in cream with a thick ink outline like the
+   logo (orange vanished against the dog), no box; PERFECT ×2 as a pink
+   stamp under it. */
+.landing-slip {
+    position: absolute;
+    translate: -50% -100%;
+    align-items: center;
+    rotate: -4deg;
+}
+
+.landing-slip-value {
+    margin: 0;
+    padding: 0;
+    font-size: 58px;
+    color: var(--sticker-cream);
+    -unity-text-outline-width: 8px;
+    -unity-text-outline-color: var(--sticker-ink);
+}
+
+.landing-slip-sub {
+    margin: 6px 0 0 0;
+    padding: 3px 8px 1px;
+    font-size: 17px;
+    color: var(--sticker-ink);
+    background-color: rgb(255, 111, 181);
+    border-width: 3px;
+    border-color: var(--sticker-ink);
+    border-radius: 6px;
+}
+
+/* R2: the bubble reads at mock size, and each tier grows more than before
+   (x1 → x20+ is ×1.9) so a big combo looks big again. */
+.live-flip-stack .live-flip-label.tier-low { font-size: 96px; }
+.live-flip-stack .live-flip-label.tier-mid { font-size: 112px; }
+.live-flip-stack .live-flip-label.tier-high { font-size: 136px; }
+.live-flip-stack .live-flip-label.tier-hype { font-size: 158px; }
+.live-flip-stack .live-flip-label.tier-god { font-size: 182px; }
+

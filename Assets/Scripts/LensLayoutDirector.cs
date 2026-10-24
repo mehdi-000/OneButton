@@ -201,6 +201,51 @@ public class LensLayoutDirector : MonoBehaviour
                 _hiddenRenderers.Add(rs[r]);
             }
         }
+
+        HideSceneryInFrontOf(ownDog);
+    }
+
+    // ── nothing covers the dog inside its own lens ──────────────────────────
+    //
+    // The foreground cloud deck sits at the dog's depth with the same sorting,
+    // so which one draws on top was a coin toss — inside the lens the cloud
+    // won and the dog vanished. The main view keeps its flying-through-clouds
+    // look; only the close-up render drops scenery that would draw over the dog.
+
+    readonly List<SpriteRenderer> _scenery = new();
+    float _sceneryScanAt = -1f;
+
+    void HideSceneryInFrontOf(PlayerController dog)
+    {
+        if (dog == null) return;
+        SpriteRenderer body = null;
+        foreach (var r in RenderersOf(dog))
+            if (r is SpriteRenderer sr && sr.gameObject.layer == PlayerController.DogRenderLayer) { body = sr; break; }
+        if (body == null) return;
+
+        if (Time.unscaledTime >= _sceneryScanAt)
+        {
+            _sceneryScanAt = Time.unscaledTime + 2f;
+            _scenery.Clear();
+            foreach (var r in FindObjectsByType<SpriteRenderer>(FindObjectsInactive.Exclude))
+                if (r.gameObject.layer != PlayerController.DogRenderLayer && r.GetComponentInParent<PlayerController>() == null)
+                    _scenery.Add(r);
+        }
+
+        int dogLayer = SortingLayer.GetLayerValueFromID(body.sortingLayerID);
+        float dogZ = body.transform.position.z;
+        for (int i = 0; i < _scenery.Count; i++)
+        {
+            var r = _scenery[i];
+            if (r == null || !r.enabled) continue;
+            int layer = SortingLayer.GetLayerValueFromID(r.sortingLayerID);
+            bool inFront = layer > dogLayer
+                || (layer == dogLayer && (r.sortingOrder > body.sortingOrder
+                    || (r.sortingOrder == body.sortingOrder && r.transform.position.z <= dogZ + 0.01f)));
+            if (!inFront) continue;
+            r.enabled = false;
+            _hiddenRenderers.Add(r);
+        }
     }
 
     void OnEndCameraRendering(ScriptableRenderContext ctx, Camera cam)

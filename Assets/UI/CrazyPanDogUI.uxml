@@ -1,76 +1,142 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
     <Style src="project://database/Assets/UI/CrazyPanDogUI.uss?fileID=7433441132597879392&amp;guid=13c0427b0d8b64f3cb637ba695409138&amp;type=3#CrazyPanDogUI"/>
     <ui:VisualElement name="start-screen" picking-mode="Ignore" class="start-screen">
-        <ui:Button name="btn-profile" class="profile-chip">
+        <ui:Button name="btn-profile" class="profile-chip stamp stamp--small">
             <ui:Label name="label-profile-name" text="Player" class="profile-chip-label"/>
         </ui:Button>
         <ui:VisualElement name="title-wrap" picking-mode="Ignore" class="title-wrap">
             <ui:VisualElement picking-mode="Ignore" class="title-image"/>
         </ui:VisualElement>
-        <ui:Label name="play-prompt" text="HOLD SPACE OR HOLD SCREEN TO ROTATE" class="play-prompt"/>
-        <ui:Label name="tutorial-hint" picking-mode="Ignore" text="LAND ON YOUR BUTT!&#10;&lt;size=62%&gt;&lt;color=#8A5CC0&gt;MORE SPINS = HIGHER BOUNCE&lt;/color&gt;&lt;/size&gt;" class="tutorial-hint"/>
+        <ui:VisualElement name="play-prompt" picking-mode="Ignore" class="play-prompt stamp">
+            <ui:Label name="play-prompt-text" picking-mode="Ignore" text="HOLD SPACE TO SPIN" class="play-prompt-text"/>
+        </ui:VisualElement>
+        <ui:Label name="tutorial-hint" picking-mode="Ignore" text="STICK THE LANDING!&#10;&lt;size=62%&gt;&lt;color=#8A5CC0&gt;PERFECT = ×2 POINTS&lt;/color&gt;&lt;/size&gt;" class="tutorial-hint"/>
         <ui:VisualElement picking-mode="Ignore" class="start-bottom-bar">
-            <ui:Button name="btn-options" class="corner-btn">
+            <ui:Button name="btn-options" class="corner-btn stamp stamp--small">
                 <ui:Label text="OPTIONS" class="corner-btn-label"/>
             </ui:Button>
-            <ui:Button name="btn-leaderboard" class="corner-btn">
+            <ui:Button name="btn-leaderboard" class="corner-btn stamp stamp--small">
                 <ui:Label text="SCORES" class="corner-btn-label"/>
             </ui:Button>
         </ui:VisualElement>
     </ui:VisualElement>
     <ui:VisualElement name="options-overlay" picking-mode="Ignore" class="overlay hidden">
         <ui:VisualElement class="overlay-panel">
-            <ui:Label text="OPTIONS" class="overlay-title"/>
-            <ui:VisualElement class="option-row">
-                <ui:Label text="SOUND" class="option-label"/>
-                <ui:Slider name="slider-sound" low-value="0" high-value="100" value="80" class="option-slider"/>
+            <ui:VisualElement class="card-body">
+                <ui:Label text="SOUND" class="option-caption"/>
+                <ui:VisualElement name="sound-row" class="option-row">
+                    <ui:Button name="btn-sound-toggle" class="sound-toggle"/>
+                    <ui:Slider name="slider-sound" low-value="0" high-value="100" value="80" fill="true" class="option-slider"/>
+                    <ui:Label name="label-sound-pct" text="80" class="sound-pct"/>
+                </ui:VisualElement>
+                <ui:VisualElement picking-mode="Ignore" class="card-rule"/>
+                <ui:Label text="MADE BY" class="option-caption"/>
+                <ui:VisualElement class="credits-grid">
+                    <ui:VisualElement class="credit-card"><ui:Label text="ART" class="credit-role"/><ui:Label text="Marlon Hopp" class="credit-name"/></ui:VisualElement>
+                    <ui:VisualElement class="credit-card"><ui:Label text="SOUND" class="credit-role"/><ui:Label text="David Paßberger" class="credit-name"/></ui:VisualElement>
+                    <ui:VisualElement class="credit-card"><ui:Label text="TECH-ART" class="credit-role"/><ui:Label text="Markus Meier" class="credit-name"/></ui:VisualElement>
+                    <ui:VisualElement class="credit-card"><ui:Label text="CODING" class="credit-role"/><ui:Label text="Mehdi Popal" class="credit-name"/></ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement class="options-actions">
+                    <ui:Button name="btn-tutorial" class="overlay-close-btn overlay-close-btn--light stamp">
+                        <ui:Label text="TUTORIAL" class="overlay-close-label"/>
+                    </ui:Button>
+                    <ui:Button name="btn-options-close" class="overlay-close-btn stamp">
+                        <ui:Label text="BACK" class="overlay-close-label"/>
+                    </ui:Button>
+                </ui:VisualElement>
             </ui:VisualElement>
-            <ui:VisualElement class="option-row">
-                <ui:Label text="NAME" class="option-label"/>
-                <ui:TextField name="input-player-name" value="Player" max-length="12" class="option-textfield"/>
+            <ui:VisualElement picking-mode="Ignore" class="card-band">
+                <ui:VisualElement picking-mode="Ignore" class="card-tape card-tape--l"/><ui:VisualElement picking-mode="Ignore" class="card-tape card-tape--r"/>
+                <ui:Label text="OPTIONS" class="overlay-title"/>
             </ui:VisualElement>
-            <ui:Button name="btn-options-close" class="overlay-close-btn">
-                <ui:Label text="BACK" class="overlay-close-label"/>
-            </ui:Button>
+            <ui:Button name="btn-options-x" class="overlay-x"/>
+        </ui:VisualElement>
+    </ui:VisualElement>
+    <ui:VisualElement name="player-overlay" picking-mode="Ignore" class="overlay hidden">
+        <ui:VisualElement class="overlay-panel">
+            <ui:VisualElement class="card-body card-body--player">
+                <ui:VisualElement picking-mode="Ignore" class="player-avatar"/>
+                <ui:VisualElement name="player-name-row" class="player-name-row">
+                    <ui:Label name="player-name" text="Player" class="player-name"/>
+                    <ui:Button name="btn-player-edit" class="name-edit"/>
+                </ui:VisualElement>
+                <ui:TextField name="input-player-name" value="Player" max-length="12" class="option-textfield hidden"/>
+                <ui:VisualElement class="stat-row player-stats">
+                    <ui:VisualElement class="stat-tile"><ui:Label name="player-best" text="–" class="stat-value"/><ui:Label text="BEST" class="stat-caption"/></ui:VisualElement>
+                    <ui:VisualElement class="stat-tile"><ui:Label name="player-rank" text="–" class="stat-value"/><ui:Label text="RANK" class="stat-caption"/></ui:VisualElement>
+                    <ui:VisualElement class="stat-tile"><ui:Label name="player-runs" text="0" class="stat-value"/><ui:Label text="RUNS" class="stat-caption"/></ui:VisualElement>
+                </ui:VisualElement>
+                <ui:Button name="btn-player-close" class="overlay-close-btn stamp">
+                    <ui:Label text="DONE" class="overlay-close-label"/>
+                </ui:Button>
+            </ui:VisualElement>
+            <ui:VisualElement picking-mode="Ignore" class="card-band">
+                <ui:VisualElement picking-mode="Ignore" class="card-tape card-tape--l"/><ui:VisualElement picking-mode="Ignore" class="card-tape card-tape--r"/>
+                <ui:Label text="PLAYER" class="overlay-title"/>
+            </ui:VisualElement>
+            <ui:Button name="btn-player-x" class="overlay-x"/>
         </ui:VisualElement>
     </ui:VisualElement>
     <ui:VisualElement name="leaderboard-overlay" picking-mode="Ignore" class="overlay hidden">
         <ui:VisualElement class="overlay-panel">
-            <ui:Label text="SCORES" class="overlay-title"/>
-            <ui:VisualElement name="leaderboard-list" class="leaderboard-list"/>
-            <ui:Button name="btn-leaderboard-close" class="overlay-close-btn">
-                <ui:Label text="BACK" class="overlay-close-label"/>
-            </ui:Button>
+            <ui:VisualElement class="card-body">
+                <ui:VisualElement name="leaderboard-list" class="leaderboard-list"/>
+                <ui:Button name="btn-leaderboard-close" class="overlay-close-btn stamp">
+                    <ui:Label text="BACK" class="overlay-close-label"/>
+                </ui:Button>
+            </ui:VisualElement>
+            <ui:VisualElement picking-mode="Ignore" class="card-band">
+                <ui:VisualElement picking-mode="Ignore" class="card-tape card-tape--l"/><ui:VisualElement picking-mode="Ignore" class="card-tape card-tape--r"/>
+                <ui:Label text="SCORES" class="overlay-title"/>
+            </ui:VisualElement>
+            <ui:Button name="btn-scores-x" class="overlay-x"/>
         </ui:VisualElement>
     </ui:VisualElement>
     <ui:VisualElement name="game-over-overlay" picking-mode="Ignore" class="overlay overlay-game-over hidden">
         <ui:VisualElement class="game-over-card">
-            <ui:VisualElement name="game-over-score-block" class="game-over-score-block">
-                <ui:Label name="game-over-score" text="0.0" class="game-over-score"/>
-                <ui:Label name="game-over-score-sub" text="MAX HEIGHT" class="game-over-score-sub"/>
+            <ui:VisualElement picking-mode="Ignore" class="game-over-band">
+                <ui:VisualElement name="game-over-score-block" class="game-over-score-block">
+                    <ui:Label name="game-over-score" text="0.0" class="game-over-score"/>
+                    <ui:Label name="game-over-score-sub" text="SCORE" class="game-over-score-sub"/>
+                </ui:VisualElement>
+                <ui:VisualElement picking-mode="Ignore" class="card-tape card-tape--l"/><ui:VisualElement picking-mode="Ignore" class="card-tape card-tape--r"/>
+                <ui:Label name="end-new-best" text="NEW BEST!" class="end-new-best hidden"/>
             </ui:VisualElement>
+            <ui:VisualElement class="card-body game-over-body">
             <ui:VisualElement name="game-over-angle-row" picking-mode="Ignore" class="game-over-angle-row hidden">
-                <ui:Label name="game-over-angle-caption" text="LANDING ANGLE" class="game-over-angle-caption"/>
-                <ui:VisualElement picking-mode="Ignore" class="game-over-angle-values">
-                    <ui:Label name="game-over-angle-value" text="0°" class="game-over-angle-value"/>
-                    <ui:Label name="game-over-angle-safe" text="SAFE ±25°" class="game-over-angle-safe"/>
+                <ui:VisualElement picking-mode="Ignore" class="compare-tile">
+                    <ui:VisualElement name="game-over-dog-you" picking-mode="Ignore" class="compare-dog"/>
+                    <ui:VisualElement picking-mode="Ignore" class="compare-floor"/>
+                    <ui:Label name="game-over-angle-value" text="YOU 0°" class="game-over-angle-value"/>
+                </ui:VisualElement>
+                <ui:VisualElement picking-mode="Ignore" class="compare-tile">
+                    <ui:VisualElement name="game-over-dog-right" picking-mode="Ignore" class="compare-dog"/>
+                    <ui:VisualElement picking-mode="Ignore" class="compare-floor"/>
+                    <ui:Label name="game-over-angle-safe" text="BUTT FIRST" class="game-over-angle-safe"/>
                 </ui:VisualElement>
             </ui:VisualElement>
+            <ui:Label name="game-over-tip" picking-mode="Ignore" text="" class="game-over-tip hidden"/>
             <ui:VisualElement name="game-over-time-row" picking-mode="Ignore" class="game-over-extra-stats hidden">
                 <ui:VisualElement picking-mode="Ignore" class="end-stat-row">
                     <ui:Label text="TIME" class="end-stat-label"/>
                     <ui:Label name="game-over-time-value" text="0:00.00" class="end-stat-value"/>
                 </ui:VisualElement>
             </ui:VisualElement>
-            <ui:VisualElement name="game-over-rank-badge" class="game-over-rank-badge hidden">
-                <ui:Label name="game-over-rank-caption" text="YOUR RANK" class="game-over-rank-caption"/>
-                <ui:VisualElement name="game-over-rank-value-row" class="game-over-rank-value-row">
-                    <ui:Label name="game-over-rank-hash" text="#" class="game-over-rank-hash"/>
-                    <ui:Label name="game-over-rank-number" text="1" class="game-over-rank-number"/>
+            <ui:VisualElement name="game-over-chips" picking-mode="Ignore" class="game-over-chips">
+                <ui:VisualElement name="game-over-height-chip" picking-mode="Ignore" class="stat-tile">
+                    <ui:Label name="game-over-height-value" text="0.0 m" class="stat-value"/>
+                    <ui:Label text="MAX HEIGHT" class="stat-caption"/>
                 </ui:VisualElement>
-                <ui:Label name="game-over-rank-fallback" text="" class="game-over-rank-fallback hidden"/>
+                <ui:VisualElement name="game-over-rank-badge" class="stat-tile game-over-rank-badge hidden">
+                    <ui:VisualElement name="game-over-rank-value-row" class="game-over-rank-value-row">
+                        <ui:Label name="game-over-rank-hash" text="#" class="game-over-rank-hash"/>
+                        <ui:Label name="game-over-rank-number" text="1" class="game-over-rank-number"/>
+                    </ui:VisualElement>
+                    <ui:Label name="game-over-rank-fallback" text="" class="game-over-rank-fallback hidden"/>
+                    <ui:Label name="game-over-rank-caption" text="YOUR RANK" class="stat-caption"/>
+                </ui:VisualElement>
             </ui:VisualElement>
-            <ui:Label name="end-new-best" text="NEW BEST!" class="end-new-best hidden"/>
             <ui:VisualElement name="game-over-leaderboard-list" class="leaderboard-list game-over-leaderboard"/>
             <ui:VisualElement name="game-over-extra-stats" picking-mode="Ignore" class="game-over-extra-stats hidden">
                 <ui:VisualElement picking-mode="Ignore" class="end-stat-row">
@@ -82,10 +148,12 @@
                     <ui:Label name="end-stat-perfect" text="0" class="end-stat-value end-stat-value-accent"/>
                 </ui:VisualElement>
             </ui:VisualElement>
-            <ui:VisualElement picking-mode="Ignore" class="game-over-divider"/>
-            <ui:Button name="btn-game-over-restart" class="game-over-restart-btn">
-                <ui:Label text="TRY AGAIN" class="game-over-restart-label"/>
-            </ui:Button>
+            <ui:VisualElement name="game-over-actions" picking-mode="Ignore" class="game-over-actions">
+                <ui:Button name="btn-game-over-restart" class="game-over-restart-btn stamp">
+                    <ui:Label text="TRY AGAIN" class="game-over-restart-label"/>
+                </ui:Button>
+            </ui:VisualElement>
+            </ui:VisualElement>
         </ui:VisualElement>
     </ui:VisualElement>
     <ui:VisualElement name="screen-flash" picking-mode="Ignore" class="screen-flash hidden"/>
@@ -106,6 +174,7 @@
     </ui:VisualElement>
     <ui:Label name="fail-flash" picking-mode="Ignore" text="OUCH!" class="fail-flash hidden"/>
     <ui:VisualElement name="combo-panel" picking-mode="Ignore" class="combo-panel hidden">
+        <ui:VisualElement picking-mode="Ignore" class="combo-tape"/>
         <ui:VisualElement name="combo-panel-main" picking-mode="Ignore" class="combo-panel-main">
             <ui:Label name="combo-panel-caption" text="COMBO" picking-mode="Ignore" class="combo-panel-caption hidden"/>
             <ui:VisualElement name="combo-panel-total-row" picking-mode="Ignore" class="combo-panel-total-row">

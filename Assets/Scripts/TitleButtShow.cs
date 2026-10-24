@@ -88,7 +88,7 @@ public class TitleButtShow : MonoBehaviour
     Material _unlit, _lineMat, _silhouette, _glowMat;
     LineRenderer _target; SpriteRenderer _targetGlow; bool _hasLanded;
     SpriteRenderer _hot;                                   // additive butt silhouette
-    Label _prompt; float _promptAlpha = 1f;                // "hold to rotate" fades in while the dog spins
+    VisualElement _prompt; float _promptAlpha = 1f;                // "hold to rotate" fades in while the dog spins
     readonly List<LineRenderer> _linesBack = new List<LineRenderer>();   // purple under the cream burst lines
     readonly Vector3[] _targetPts = new Vector3[41];
 
@@ -559,7 +559,7 @@ void UpdateHighlight(float dt)
         if (_doc == null || _doc.rootVisualElement == null) return false;
         var start = _doc.rootVisualElement.Q("start-screen");
         _uiParent = start ?? _doc.rootVisualElement;
-        _prompt = _doc.rootVisualElement.Q<Label>("play-prompt");
+        _prompt = _doc.rootVisualElement.Q<VisualElement>("play-prompt");
         _counter = MakeLabel("x1", 30f, -6f);
         _butt = MakeLabel("BUTT!", 26f, -7f);
         _higher = MakeLabel("HIGHER!", higherFontSize, -5f);
@@ -620,7 +620,11 @@ void UpdateHighlight(float dt)
         {
             bool promptOn = (_falling && FallProgress() > promptLeadProgress) || _sinceLanding < promptHoldSeconds;
             _promptAlpha = Mathf.MoveTowards(_promptAlpha, promptOn ? 1f : 0.08f, dt * (promptOn ? 5f : 1.8f));
-            _prompt.style.opacity = _promptAlpha;
+            // The stamp stays readable the whole time; the beat only swells it.
+            // Fading it to 8 % between touches is why nobody saw it.
+            _prompt.style.opacity = Mathf.Lerp(0.85f, 1f, _promptAlpha);
+            float swell = 1f + 0.08f * _promptAlpha;
+            _prompt.style.scale = new Scale(new Vector3(swell, swell, 1f));
         }
 
         // counter beside the spinning dog
