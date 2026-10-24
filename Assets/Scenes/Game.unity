@@ -2124,6 +2124,10 @@ MonoBehaviour:
   glowRadius: 0.9
   glowHeightFraction: 0.14
   flashSeconds: 0.1
+  stickerThickness: 0.13
+  stickerCopies: 12
+  stickerDepth: 0.06
+  stickerColor: {r: 1, g: 0.97, b: 0.9, a: 1}
   ringSeconds: 0.75
   higherDelay: 0.3
   higherSeconds: 0.9
@@ -2305,6 +2309,22 @@ PrefabInstance:
       propertyPath: m_Name
       value: FlyingObjects
       objectReference: {fileID: 0}
+    - target: {fileID: 2314625201208512162, guid: 74adf4c615ea1f404811944f0e690d43, type: 3}
+      propertyPath: speed
+      value: 14
+      objectReference: {fileID: 0}
+    - target: {fileID: 7925015841645263876, guid: 74adf4c615ea1f404811944f0e690d43, type: 3}
+      propertyPath: speed
+      value: 14
+      objectReference: {fileID: 0}
+    - target: {fileID: 7996731149715936579, guid: 74adf4c615ea1f404811944f0e690d43, type: 3}
+      propertyPath: speed
+      value: 14
+      objectReference: {fileID: 0}
+    - target: {fileID: 8136486945698023168, guid: 74adf4c615ea1f404811944f0e690d43, type: 3}
+      propertyPath: speed
+      value: 26
+      objectReference: {fileID: 0}
     - target: {fileID: 8136486945698023168, guid: 74adf4c615ea1f404811944f0e690d43, type: 3}
       propertyPath: durationRange.x
       value: 80
@@ -2312,6 +2332,10 @@ PrefabInstance:
     - target: {fileID: 8136486945698023168, guid: 74adf4c615ea1f404811944f0e690d43, type: 3}
       propertyPath: durationRange.y
       value: 100
+      objectReference: {fileID: 0}
+    - target: {fileID: 8811781967131230104, guid: 74adf4c615ea1f404811944f0e690d43, type: 3}
+      propertyPath: speed
+      value: 14
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
@@ -2697,7 +2721,6 @@ MonoBehaviour:
   markerSeparation: 118
   slotSpacingFraction: 0.14
   lensDodgePixels: 26
-  topInsetFraction: 0.045
   showBeyondPixels: 55
   hideWithinPixels: 15
   horizontalFollowSpeed: 9

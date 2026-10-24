@@ -774,7 +774,7 @@ public class MagnifiyingLens : MonoBehaviour
 
         if (!_baseTintCaptured)
         {
-            _baseTint = _partnerAccentColor ?? Color.white;
+            _baseTint = Color.white;   // clear glass; the dog carries its own colour
             _baseTintCaptured = true;
         }
 
@@ -793,7 +793,7 @@ public class MagnifiyingLens : MonoBehaviour
 
         if (!_baseBorderCaptured)
         {
-            _baseBorderColor = _partnerAccentColor ?? _minimapChrome.resolvedStyle.borderTopColor;
+            _baseBorderColor = _minimapChrome.resolvedStyle.borderTopColor;   // the ink edge
             if (_baseBorderColor.a <= 0.001f) _baseBorderColor = Color.white;
             _baseBorderCaptured = true;
         }
@@ -883,19 +883,22 @@ public class MagnifiyingLens : MonoBehaviour
         ApplyPartnerAccent();
     }
 
+    // Same saturated hue as the dog's flip ring and edge tab.
+    static Color RingColour(Color accent)
+    {
+        Color.RGBToHSV(accent, out float h, out float s, out float v);
+        return Color.HSVToRGB(h, Mathf.Max(s, 0.55f), Mathf.Max(v, 0.95f));
+    }
+
     void ApplyPartnerAccent()
     {
         if (!_partnerAccentColor.HasValue) return;
 
-        Color accentColor = _partnerAccentColor.Value;
+        // Sticker lens: the rim between the ink edge and the glass wears the
+        // dog's ring colour. The glass itself stays clear, the dog is already
+        // recoloured.
         if (_minimapChrome != null)
-            _minimapChrome.style.borderTopColor =
-                _minimapChrome.style.borderBottomColor =
-                    _minimapChrome.style.borderLeftColor =
-                        _minimapChrome.style.borderRightColor = accentColor;
-
-        if (_minimapCloseView != null)
-            _minimapCloseView.style.unityBackgroundImageTintColor = accentColor;
+            _minimapChrome.style.backgroundColor = RingColour(_partnerAccentColor.Value);
     }
 
     void OnFlipHoldStarted()

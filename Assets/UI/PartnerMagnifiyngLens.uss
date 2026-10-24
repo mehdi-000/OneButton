@@ -3,11 +3,15 @@
     height: 100%;
     display: flex;
     flex-direction: row;
-    padding: 3px;
+    /* Sticker lens: ink edge outside, a cream rim (a partner's ring colour,
+       set in code), then the glass. Like the dog's sticker rim. */
+    /* the lens panel draws at about a quarter scale on a phone: 14 / 20
+       units here are roughly 4 / 5 px on screen */
+    padding: 20px;
     overflow: hidden;
-    background-color: rgba(6, 10, 22, 1);
-    border-width: 3px;
-    border-color: rgba(120, 220, 255, 0.95);
+    background-color: rgb(255, 243, 220);
+    border-width: 14px;
+    border-color: rgb(59, 33, 96);
     border-radius: 50%;
     opacity: 0;
     scale: 0.7 0.7;
@@ -30,5 +34,17 @@
     border-radius: 50%;
     background-color: rgba(6, 10, 22, 1);
     -unity-background-scale-mode: stretch-to-fill;
-    -unity-background-image-tint-color: rgb(210, 235, 255);
+    -unity-background-image-tint-color: rgb(255, 255, 255);
+}
+
+/* a little glint on the glass */
+.minimap-shine {
+    position: absolute;
+    left: 18%;
+    top: 12%;
+    width: 30%;
+    height: 12%;
+    border-radius: 50%;
+    background-color: rgba(255, 255, 255, 0.55);
+    rotate: -30deg;
 }
