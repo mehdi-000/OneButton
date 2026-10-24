@@ -488,6 +488,11 @@ public class CrazyPanDogUIController : MonoBehaviour
         _logoIntroOverScene = true;
         StartLogoIntro();
         _logoIntroT = 0f;
+        if (_logoIntro != null)
+        {
+            _logoIntro.style.backgroundColor = Color.clear;
+            _logoIntro.style.unityBackgroundImageTintColor = Color.clear;
+        }
     }
 
     void StartLogoIntro()
@@ -587,10 +592,21 @@ public class CrazyPanDogUIController : MonoBehaviour
         _logoIntroLogo.style.scale = new Scale(new Vector2(scale, scale));
         _logoIntroLogo.style.rotate = new Rotate(Angle.Degrees(tilt));
         _logoIntroLogo.style.translate = new Translate(0f, _logoIntroLift * lift);
-        if (_logoIntroOverScene) bgAlpha = 0f;
+        // Over the scene: no backdrop colour, only the launch screen's rays,
+        // flaring up behind the logo as it pops and dying away as it glides
+        // into place.
+        float raysAlpha = bgAlpha;
+        if (_logoIntroOverScene)
+        {
+            // a short flare: up with the pop, gone well before the glide
+            raysAlpha = t < IntroPopSeconds
+                ? 0.45f * Mathf.Clamp01(t / (IntroPopSeconds * 0.5f))
+                : 0.45f * Mathf.Exp(-(t - IntroPopSeconds) * 3.5f);
+            bgAlpha = 0f;
+        }
         var bg = IntroBackground; bg.a = bgAlpha;
         _logoIntro.style.backgroundColor = bg;
-        _logoIntro.style.unityBackgroundImageTintColor = new Color(1f, 1f, 1f, bgAlpha);
+        _logoIntro.style.unityBackgroundImageTintColor = new Color(1f, 1f, 1f, raysAlpha);
         return true;
     }
 
@@ -2426,7 +2442,7 @@ public class CrazyPanDogUIController : MonoBehaviour
 
     static readonly Color StarGold = new Color(1f, 200f / 255f, 60f / 255f);
 
-    static void DrawStar(MeshGenerationContext ctx)
+    internal static void DrawStar(MeshGenerationContext ctx)
     {
         var r = ctx.visualElement.contentRect;
         float s = Mathf.Min(r.width, r.height) / 20f;

@@ -85,7 +85,17 @@ public class CameraFlyIn : MonoBehaviour
     Transform _gull;
     Label _oops;
     float _dogX, _gullWidth, _wideCentre, _wideOrtho;
-    bool _released;
+    bool _released, _impacted;
+    float _fallClock, _releasedAt, _baseFixed;
+    const float SlowFrom = 0.78f, SlowScale = 0.3f;
+
+    void SetTimeScale(float s)
+    {
+        if (Mathf.Approximately(Time.timeScale, s)) return;
+        if (_baseFixed <= 0f) _baseFixed = Time.fixedDeltaTime / Mathf.Max(0.0001f, Time.timeScale);
+        Time.timeScale = s;
+        Time.fixedDeltaTime = _baseFixed * Mathf.Max(s, 0.05f);
+    }
 
     void BuildGull()
     {
@@ -139,7 +149,14 @@ public class CameraFlyIn : MonoBehaviour
             }
             else
             {
-                float f = Mathf.Clamp01((t - GullOops) / (GullFallEnd - GullOops));
+                // The fall runs on its own clock: full speed most of the way,
+                // then slow motion for the last stretch above the pan, with
+                // the whole world (and the camera) slowed down with it.
+                float fPrev = Mathf.Clamp01(_fallClock / (GullFallEnd - GullOops));
+                float slow = fPrev > SlowFrom ? SlowScale : 1f;
+                SetTimeScale(slow);
+                _fallClock += Time.unscaledDeltaTime * slow;
+                float f = Mathf.Clamp01(_fallClock / (GullFallEnd - GullOops));
                 _dogRb.position = new Vector2(Mathf.Lerp(gx + 0.8f, _dogX, Mathf.Clamp01(f * 3f)), Mathf.Lerp(hang, _panY + 2f, f * f));
                 // two full turns that end butt-down, so the hand-over has no snap
                 _dogRb.rotation = 720f * (1f - (1f - f) * (1f - f));
@@ -182,11 +199,92 @@ public class CameraFlyIn : MonoBehaviour
     {
         if (_released || _dogRb == null) return;
         _released = true;
+        _releasedAt = Time.unscaledTime;
+        GameplayEventBus.TrampolineLanding += OnDogLanded;
         _dog.ScriptedMotion = false;
         _dog.ResetSessionScores();
         _dogRb.rotation = Mathf.Round(_dogRb.rotation / 360f) * 360f;
         _dogRb.bodyType = RigidbodyType2D.Dynamic;
         _dogRb.linearVelocity = new Vector2(0f, -8f);
+    }
+
+    void OnDogLanded(TrampolineLandingInfo info)
+    {
+        if (info.Dog == _dog) Impact();
+    }
+
+    // ── the landing: hit-stop, flash, ring, stars, shake — then the title ──
+    void Impact()
+    {
+        if (_impacted) return;
+        _impacted = true;
+        GameplayEventBus.TrampolineLanding -= OnDogLanded;
+        StartCoroutine(ImpactRoutine());
+    }
+
+    System.Collections.IEnumerator ImpactRoutine()
+    {
+        // A beat of stillness sells the hit.
+        SetTimeScale(0f);
+        Vector2 at = Vector2.zero;
+        var cam = Camera.main;
+        if (cam != null && _root?.panel != null && _dog != null)
+        {
+            Vector3 sp = cam.WorldToScreenPoint(_dog.transform.position);
+            at = RuntimePanelUtils.ScreenToPanel(_root.panel, new Vector2(sp.x, Screen.height - sp.y));
+        }
+
+        var flash = new VisualElement { pickingMode = PickingMode.Ignore };
+        flash.AddToClassList("flyin-flash");
+        var ring = new VisualElement { pickingMode = PickingMode.Ignore };
+        ring.AddToClassList("flyin-ring");
+        _root?.Add(ring);
+        _root?.Add(flash);
+        var stars = new System.Collections.Generic.List<VisualElement>();
+        for (int i = 0; i < 8; i++)
+        {
+            var st = new VisualElement { pickingMode = PickingMode.Ignore };
+            st.AddToClassList("flyin-star");
+            st.generateVisualContent += CrazyPanDogUIController.DrawStar;
+            _root?.Add(st);
+            stars.Add(st);
+        }
+
+        yield return new WaitForSecondsRealtime(0.09f);
+        SetTimeScale(1f);
+        _cam.TriggerShake(0.7f, 0.35f);
+        Finish();   // the logo pops right on the hit
+
+        float t = 0f;
+        while (t < 0.6f)
+        {
+            t += Time.unscaledDeltaTime;
+            float u = Mathf.Clamp01(t / 0.6f);
+            flash.style.opacity = Mathf.Clamp01(1f - t / 0.22f) * 0.85f;
+            float rs = Mathf.Lerp(0.2f, 3.2f, 1f - (1f - u) * (1f - u));
+            ring.style.left = at.x; ring.style.top = at.y;
+            ring.style.scale = new Scale(new Vector3(rs, rs * 0.45f, 1f));
+            ring.style.opacity = 1f - u;
+            for (int i = 0; i < stars.Count; i++)
+            {
+                float a = i * Mathf.PI * 2f / stars.Count + 0.4f;
+                float r = Mathf.Lerp(10f, 150f, 1f - (1f - u) * (1f - u));
+                stars[i].style.left = at.x + Mathf.Cos(a) * r;
+                stars[i].style.top = at.y + Mathf.Sin(a) * r * 0.7f - u * 40f;
+                stars[i].style.rotate = new Rotate(u * 220f);
+                stars[i].style.opacity = 1f - u * u;
+            }
+            yield return null;
+        }
+        flash.RemoveFromHierarchy();
+        ring.RemoveFromHierarchy();
+        foreach (var st in stars) st.RemoveFromHierarchy();
+    }
+
+    static float EaseOutBack(float x)
+    {
+        const float c1 = 1.70158f, c3 = c1 + 1f;
+        return 1f + c3 * Mathf.Pow(x - 1f, 3f) + c1 * Mathf.Pow(x - 1f, 2f);
     }
 
     static float Ease3(float u) => 1f - Mathf.Pow(1f - Mathf.Clamp01(u), 3f);
@@ -198,6 +296,13 @@ public class CameraFlyIn : MonoBehaviour
 
         var pointer = UnityEngine.InputSystem.Pointer.current;
         bool skip = _t > 0.3f && pointer != null && pointer.press.wasPressedThisFrame;
+        if (_variant == 3)
+        {
+            if (skip) { SetTimeScale(1f); Finish(); return; }
+            Place(0f);
+            if (_released && !_impacted && Time.unscaledTime - _releasedAt > 0.6f) Impact();   // safety net
+            return;
+        }
         float u = skip ? 1f : Mathf.Clamp01(_t / _duration);
         Place(u);
         PlaceMarks();
@@ -301,16 +406,51 @@ public class CameraFlyIn : MonoBehaviour
         else if (_gull == null) Destroy(this);
     }
 
+    // The title pieces arrive one after another rather than in one fade:
+    // the tag drops in, the player chip slides from the right, the buttons
+    // rise from below, the hold stamp pops last.
     System.Collections.IEnumerator FadeInStartScreen()
     {
+        var tag = _startScreen.Q("tutorial-hint");
+        var chip = _startScreen.Q("btn-profile");
+        var bar = _startScreen.Q(className: "start-bottom-bar");
+        var prompt = _startScreen.Q("play-prompt");
+        var pieces = new (VisualElement el, float at, Vector2 from)[]
+        {
+            (tag, 0.45f, new Vector2(0f, -80f)),
+            (chip, 0.6f, new Vector2(160f, 0f)),
+            (bar, 0.8f, new Vector2(0f, 120f)),
+            (prompt, 1.0f, Vector2.zero),
+        };
+        foreach (var p in pieces) if (p.el != null) p.el.style.opacity = 0f;
+        _startScreen.style.opacity = StyleKeyword.Null;
+
         float t = 0f;
-        while (t < 0.6f)
+        while (t < 1.4f)
         {
             t += Time.unscaledDeltaTime;
-            _startScreen.style.opacity = Mathf.Clamp01(t / 0.6f);
+            foreach (var p in pieces)
+            {
+                if (p.el == null) continue;
+                float u = Mathf.Clamp01((t - p.at) / 0.3f);
+                float e = EaseOutBack(u);
+                p.el.style.opacity = u > 0f ? 1f : 0f;
+                if (p.from == Vector2.zero)
+                {
+                    float sc = Mathf.LerpUnclamped(0.3f, 1f, e);
+                    p.el.style.scale = new Scale(new Vector3(sc, sc, 1f));
+                }
+                else p.el.style.translate = new Translate(Mathf.LerpUnclamped(p.from.x, 0f, e), Mathf.LerpUnclamped(p.from.y, 0f, e));
+            }
             yield return null;
         }
-        _startScreen.style.opacity = StyleKeyword.Null;
+        foreach (var p in pieces)
+        {
+            if (p.el == null) continue;
+            p.el.style.opacity = StyleKeyword.Null;
+            p.el.style.translate = StyleKeyword.Null;
+            p.el.style.scale = StyleKeyword.Null;
+        }
         yield return new WaitForSecondsRealtime(1.2f);
         CameraHeightZoom.ContractSpeedOverride = 0f;
         while (_gull != null) yield return null;
@@ -351,6 +491,8 @@ public class CameraFlyIn : MonoBehaviour
 
     void OnDestroy()
     {
+        GameplayEventBus.TrampolineLanding -= OnDogLanded;
+        if (Time.timeScale < 1f && Time.timeScale > 0f || Time.timeScale == 0f && _impacted) SetTimeScale(1f);
         CameraHeightZoom.ContractSpeedOverride = 0f;
         if (_dog != null) _dog.ScriptedMotion = false;
         if (_gull != null) Destroy(_gull.gameObject);
