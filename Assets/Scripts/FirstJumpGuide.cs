@@ -325,7 +325,7 @@ public class FirstJumpGuide : MonoBehaviour
     static readonly Color Nail = new Color(1f, 212f / 255f, 154f / 255f);
 
     // A pointing finger seen from the front, tip up (96 x 120 units).
-    static void DrawFinger(MeshGenerationContext ctx)
+    internal static void DrawFinger(MeshGenerationContext ctx)
     {
         var r = ctx.visualElement.contentRect;
         float s = Mathf.Min(r.width / 96f, r.height / 120f);

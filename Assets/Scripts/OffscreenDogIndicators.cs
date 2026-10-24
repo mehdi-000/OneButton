@@ -24,10 +24,6 @@ public class OffscreenDogIndicators : MonoBehaviour
     [Tooltip("How far a marker glides toward the screen edge while a lens bubble sits on its slot — vertical, eased, no sideways jumping and no fading.")]
     [SerializeField] float lensDodgePixels = 26f;
 
-    [Tooltip("Fraction of screen height kept clear at the top, so markers hang below the score HUD instead of colliding with it.")]
-    [Range(0f, 0.4f)]
-    [SerializeField] float topInsetFraction = 0.045f;
-
     [Header("Steadiness")]
     [Tooltip("A dog must be this many pixels outside the view before its marker appears. Screen pixels, not metres: at a wide zoom four metres is a sliver and at a tight zoom it is a sixth of the screen, so a world-space threshold behaves differently at every zoom level.")]
     [SerializeField] float showBeyondPixels = 55f;
@@ -142,7 +138,7 @@ public class OffscreenDogIndicators : MonoBehaviour
         if (_primary != null && !_primary.HasFallen)
         {
             _dogs.Add(_primary);
-            _tints.Add(new Color(1f, 0.85f, 0.45f));
+            _tints.Add(PrimaryTint);
         }
 
         if (_juggle != null)
@@ -152,7 +148,7 @@ public class OffscreenDogIndicators : MonoBehaviour
             {
                 if (partners[i] == null || partners[i].HasFallen) continue;
                 _dogs.Add(partners[i]);
-                _tints.Add(_juggle.PartnerAccent(i));
+                _tints.Add(RingTint(_juggle.PartnerAccent(i)));
             }
         }
 
@@ -170,6 +166,16 @@ public class OffscreenDogIndicators : MonoBehaviour
         _slotOrder.Sort((a, b) => StableLaneX(a).CompareTo(StableLaneX(b)));
         _slots.Clear();
         for (int i = 0; i < _slotOrder.Count; i++) _slots[_slotOrder[i]] = i;
+    }
+
+    // The tab wears the same colour as the dog's flip ring: orange for you, a
+    // saturated accent for each partner.
+    static readonly Color PrimaryTint = new Color(1f, 154f / 255f, 60f / 255f);
+
+    static Color RingTint(Color accent)
+    {
+        Color.RGBToHSV(accent, out float h, out float s, out float v);
+        return Color.HSVToRGB(h, Mathf.Max(s, 0.55f), Mathf.Max(v, 0.95f));
     }
 
     PlayerController ResolvePrimary()
@@ -201,8 +207,8 @@ public class OffscreenDogIndicators : MonoBehaviour
         m.Distance = new Label { pickingMode = PickingMode.Ignore };
         m.Distance.AddToClassList("dog-marker-distance");
         m.Root.Add(m.Arrow);
-        m.Root.Add(m.View);
         m.Root.Add(m.Distance);
+        m.Root.Add(m.View);
         _root.Add(m.Root);
 
         _markers[dog] = m;
@@ -243,7 +249,11 @@ public class OffscreenDogIndicators : MonoBehaviour
 
         bool above = sp.y > screenH;
         m.Shown = true;
-        m.ScreenY = above ? screenH - (edgeMarginPixels + topInsetFraction * screenH) : edgeMarginPixels;
+        // The tab hangs from the edge of the safe area: right under the notch
+        // at the top, right above the home bar at the bottom.
+        var safe = Screen.safeArea;
+        float edgeY = above ? safe.yMax : safe.yMin;
+        m.ScreenY = edgeY;
         m.Root.RemoveFromClassList("hidden");
 
         // A tight block around the centre, not a full-width spread — the
@@ -251,11 +261,11 @@ public class OffscreenDogIndicators : MonoBehaviour
         int slot; int slotCount = Mathf.Max(1, _dogs.Count);
         if (!_slots.TryGetValue(dog, out slot)) slot = 0;
         float spacing = Screen.width * slotSpacingFraction;
+        // Centred a little left of the middle: the score card owns the top right.
         float targetX = Mathf.Clamp(
-            Screen.width * 0.5f + (slot - (slotCount - 1) * 0.5f) * spacing,
+            Screen.width * 0.42f + (slot - (slotCount - 1) * 0.5f) * spacing,
             edgeMarginPixels, Screen.width - edgeMarginPixels);
-        float topInset = edgeMarginPixels + topInsetFraction * screenH;
-        float yPx = above ? screenH - topInset : edgeMarginPixels;
+        float yPx = edgeY;
 
         Vector2 panelPos = RuntimePanelUtils.ScreenToPanel(
             _root.panel, new Vector2(targetX, screenH - yPx));
@@ -272,19 +282,17 @@ public class OffscreenDogIndicators : MonoBehaviour
         m.Root.EnableInClassList("dog-marker--below", !above);
 
         m.Arrow.text = above ? "▲" : "▼";
-        m.Arrow.style.color = tint;
+        m.Root.style.backgroundColor = tint;
 
         RenderTexture closeView = ResolveCloseView(dog);
         if (closeView != null)
         {
             m.View.style.display = DisplayStyle.Flex;
             m.View.style.backgroundImage = Background.FromRenderTexture(closeView);
-            m.View.style.borderTopColor = m.View.style.borderBottomColor =
-                m.View.style.borderLeftColor = m.View.style.borderRightColor = tint;
         }
         else m.View.style.display = DisplayStyle.None;
 
-        m.Distance.text = Mathf.RoundToInt(gapMetres) + "m";
+        m.Distance.text = Mathf.RoundToInt(gapMetres) + " m";
 
         _visible.Add(m);
         Marked.Add(dog);

@@ -2629,6 +2629,11 @@ public class CrazyPanDogUIController : MonoBehaviour
                 break;
         }
         _spawnSpectacle = null;
+
+        // The very first second dog ever: stop and let the gull explain the pack.
+        if (PackGuide.Needed && playerController != null && !_gameOverOpen
+            && playerController.GetComponent<PackGuide>() == null)
+            playerController.gameObject.AddComponent<PackGuide>();
     }
 
     /// <summary>

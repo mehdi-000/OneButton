@@ -2090,62 +2090,62 @@
 
 .dog-marker {
     position: absolute;
+    width: 60px;
     align-items: center;
     flex-direction: column;
-    translate: -50% -50%;
+    padding: 8px 0 4px 0;
+    border-width: 0 4px 4px 4px;
+    border-color: var(--sticker-ink);
+    border-bottom-left-radius: 30px;
+    border-bottom-right-radius: 30px;
+    -unity-font-definition: initial;
+    -unity-font: url("project://database/Assets/Fonts/LilitaOne-Regular.ttf");
 }
 
-/* Bottom-edge markers stack the other way up, so the arrow always ends up
-   closest to the view edge it belongs to. */
+/* M4: a tab in the dog's ring colour hangs from the edge of the safe area;
+   from the bottom edge it is mirrored (open at the bottom, round on top). */
 .dog-marker--below {
     flex-direction: column-reverse;
+    padding: 4px 0 8px 0;
+    border-width: 4px 4px 0 4px;
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    border-top-left-radius: 30px;
+    border-top-right-radius: 30px;
 }
 
+/* the tab's shape already says "up there" */
 .dog-marker-arrow {
-    font-size: var(--font-lg);
-    -unity-font-style: bold;
-    -unity-text-align: middle-center;
-    text-shadow: var(--shadow-text-strong);
-    margin-bottom: -8px;
+    display: none;
 }
 
-.dog-marker--below .dog-marker-arrow {
-    margin-bottom: 0;
-    margin-top: -8px;
-}
-
-/* Live close-up of the dog: the arrow says where it is, this says how it is
+/* Live close-up of the dog: the tab says where it is, this says how it is
    spinning — the thing you actually need to judge a landing. */
 .dog-marker-view {
-    width: 52px;
-    height: 52px;
-    border-radius: 26px;
-    border-width: 2px;
+    width: 44px;
+    height: 44px;
+    margin-top: 6px;
+    border-radius: 22px;
+    border-width: 3px;
+    border-color: var(--sticker-ink);
     overflow: hidden;
-    background-color: rgba(0, 0, 0, 0.25);
+    background-color: rgb(233, 243, 255);
     -unity-background-scale-mode: scale-and-crop;
 }
 
-/* Dark pill rather than tinted text: the marker can land on the pale kitchen
-   tiles or on open sky, and tinted text only reads on one of them. */
-.dog-marker-distance {
-    font-size: var(--font-xs);
-    -unity-font-style: bold;
-    -unity-text-align: middle-center;
-    letter-spacing: 1px;
-    color: rgb(255, 255, 255);
-    background-color: rgba(24, 20, 34, 0.72);
-    border-radius: 9px;
-    padding-left: 6px;
-    padding-right: 6px;
-    padding-top: 1px;
-    padding-bottom: 1px;
-    margin-top: 2px;
+.dog-marker--below .dog-marker-view {
+    margin-top: 0;
+    margin-bottom: 6px;
 }
 
-.dog-marker--below .dog-marker-distance {
-    margin-top: 0;
-    margin-bottom: 2px;
+.dog-marker-distance {
+    margin: 0;
+    padding: 0;
+    font-size: 16px;
+    color: var(--sticker-ink);
+    -unity-text-align: middle-center;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
 }
 
 /* ═══════════ FIRST JUMP GUIDE ═══════════
@@ -2321,8 +2321,8 @@
 }
 
 .altitude-hud-wrap {
-    left: 16px;
-    top: 4%;
+    left: 24px;
+    top: 44px;
 }
 
 .altitude-label {
@@ -2340,8 +2340,11 @@
 }
 
 .combo-panel {
-    right: 16px;
-    top: 3.5%;
+    /* N2: clear of the rounded screen corner and the notch, 15 % smaller */
+    right: 28px;
+    top: 42px;
+    scale: 0.85 0.85;
+    transform-origin: right top;
     width: 150px;
     max-width: none;
     align-items: stretch;
