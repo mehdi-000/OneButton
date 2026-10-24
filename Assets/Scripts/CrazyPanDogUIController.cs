@@ -2900,7 +2900,7 @@ public class CrazyPanDogUIController : MonoBehaviour
         _partnerIntro.Add(_introCard);
 
         _introStars.Clear();
-        for (int i = 0; i < 9; i++)
+        for (int i = 0; i < 6; i++)
         {
             var star = new VisualElement { pickingMode = PickingMode.Ignore };
             star.AddToClassList("intro-star");
@@ -2967,10 +2967,12 @@ public class CrazyPanDogUIController : MonoBehaviour
         playerController?.SetExternalFlipHeld(false);
 
         var veil = new Color(0.09f, 0.03f, 0.16f, 0f);
-        const float veilAlpha = 0.55f;
-        bool slammed = false, stamped = false;
+        const float veilAlpha = 0.5f;
+        bool slammed = false;
 
-        const float total = 3.6f, outTime = 0.35f;
+        // The mock's beats, one by one; once everything has arrived it holds
+        // still — the motion is in the entrance, not afterwards.
+        const float total = 2.6f, outTime = 0.4f;
         float t = 0f;
         while (t < total)
         {
@@ -2979,64 +2981,52 @@ public class CrazyPanDogUIController : MonoBehaviour
             veil.a = veilAlpha * Seg(t, 0f, 0.25f);
             _partnerIntro.style.backgroundColor = veil;
 
-            // tape strips in from both sides, overshooting a touch
-            float bars = Seg(t, 0f, 0.35f);
-            float slide = Mathf.LerpUnclamped(110f, 0f, EaseOutBackIntro(bars, 1.3f));
-            if (_introBarTop != null) _introBarTop.style.translate = Pct(-slide, 0f);
-            if (_introBarBottom != null) _introBarBottom.style.translate = Pct(slide, 0f);
+            // tape strips slide in from both sides
+            float bars = Ease3(Seg(t, 0f, 0.25f));
+            if (_introBarTop != null) _introBarTop.style.translate = Pct(Mathf.Lerp(-110f, 0f, bars), 0f);
+            if (_introBarBottom != null) _introBarBottom.style.translate = Pct(Mathf.Lerp(110f, 0f, bars), 0f);
 
-            // the new dog drops in spinning, squashes on landing, then hops
+            // the new dog drops in turning upright, squashes on arrival
             if (hasDog)
             {
-                float d = Seg(t, 0.2f, 0.65f);
-                float hop = t > 1.2f ? Mathf.Abs(Mathf.Sin((t - 1.2f) * 5f)) * 6f : 0f;
-                _introSilhouette.style.translate = new Translate(Length.Percent(0f), Length.Percent(Mathf.Lerp(-260f, 0f, d * d * (3f - 2f * d)) - hop));
-                _introSilhouette.style.rotate = new Rotate(Mathf.Lerp(-200f, 0f, d));
-                float land = Seg(t, 0.65f, 0.9f);
-                float sx = d < 1f ? 1f : Mathf.Lerp(1.35f, 1f, land), sy = d < 1f ? 1f : Mathf.Lerp(0.7f, 1f, land);
-                _introSilhouette.style.scale = new Scale(new Vector3(sx, sy, 1f));
+                float d = Seg(t, 0.15f, 0.55f);
+                _introSilhouette.style.translate = Pct(0f, Mathf.Lerp(-260f, 0f, d * d * (3f - 2f * d)));
+                _introSilhouette.style.rotate = new Rotate(Mathf.Lerp(-160f, 0f, d));
+                float sq = d < 1f ? 1f : Mathf.Lerp(1.25f, 1f, Seg(t, 0.55f, 0.75f));
+                _introSilhouette.style.scale = new Scale(new Vector3(sq, sq, 1f));
             }
 
-            // NEW CHALLENGER! slams in with overshoot, then keeps breathing
-            float h = Seg(t, 0.6f, 0.85f);
+            // NEW CHALLENGER! slams from three times its size, with a jolt
+            float h = Seg(t, 0.55f, 0.7f);
             if (h > 0f)
             {
                 _introHeadline.style.opacity = 1f;
-                float sc = h < 1f
-                    ? Mathf.LerpUnclamped(3.2f, 1f, EaseOutBackIntro(h, 2.2f))
-                    : 1f + 0.05f * Mathf.Sin((t - 0.85f) * 8f);
+                float sc = Mathf.Lerp(3f, 1f, h * h * (3f - 2f * h));
                 _introHeadline.style.scale = new Scale(new Vector3(sc, sc, 1f));
-                _introHeadline.style.rotate = new Rotate(-4f + Mathf.Sin(t * 5f) * 2.5f);
+                _introHeadline.style.rotate = new Rotate(-4f);
             }
             if (!slammed && h >= 1f)
             {
                 slammed = true;
-                if (cameraHeightZoom != null) cameraHeightZoom.TriggerShake(0.45f, 0.3f);
+                if (cameraHeightZoom != null) cameraHeightZoom.TriggerShake(0.35f, 0.12f);
                 if (_uiConfetti != null) _uiConfetti.Burst();
             }
-            PlaceIntroStars(t);
+            PlaceIntroStars(Seg(t, 0.7f, 1.2f));
 
-            // the wanted card bounces up under it and keeps bobbing
-            float c = Seg(t, 1.0f, 1.35f);
+            // the wanted card rises under it, then the ×N stamp slaps on
+            float c = Seg(t, 0.85f, 1.1f);
             if (c > 0f)
             {
                 _introCard.style.opacity = 1f;
-                float bob = c >= 1f ? Mathf.Sin((t - 1.35f) * 4f) * 4f : 0f;
-                _introCard.style.translate = new Translate(Length.Percent(-50f), Mathf.LerpUnclamped(110f, 0f, EaseOutBackIntro(c, 2.2f)) + bob);
-                _introCard.style.rotate = new Rotate(-3f + Mathf.Sin(t * 3f) * 1.5f);
+                _introCard.style.translate = new Translate(Length.Percent(-50f), Mathf.LerpUnclamped(80f, 0f, EaseOutBackIntro(c, 1.9f)));
+                _introCard.style.rotate = new Rotate(-3f);
             }
-            // the ×N stamp slaps on with a jolt, then pulses
-            float k = Seg(t, 1.45f, 1.6f);
+            float k = Seg(t, 1.15f, 1.28f);
             if (k > 0f)
             {
                 _introX2.style.opacity = 1f;
-                float ks = k < 1f ? Mathf.Lerp(2.8f, 1f, k * k * (3f - 2f * k)) : 1f + 0.1f * Mathf.Abs(Mathf.Sin((t - 1.6f) * 6f));
+                float ks = Mathf.Lerp(2.4f, 1f, k * k * (3f - 2f * k));
                 _introX2.style.scale = new Scale(new Vector3(ks, ks, 1f));
-                if (!stamped && k >= 1f)
-                {
-                    stamped = true;
-                    if (cameraHeightZoom != null) cameraHeightZoom.TriggerShake(0.25f, 0.18f);
-                }
             }
             yield return null;
         }
@@ -3070,24 +3060,22 @@ public class CrazyPanDogUIController : MonoBehaviour
     static float Seg(float t, float a, float b) => Mathf.Clamp01((t - a) / (b - a));
     static float Ease3(float u) => 1f - Mathf.Pow(1f - u, 3f);
 
-    // Stars burst out of the headline at the slam, then circle it twinkling.
-    void PlaceIntroStars(float t)
+    // Stars burst out of the headline at the slam, spin and are gone (u = 0..1).
+    void PlaceIntroStars(float u)
     {
         if (_introStars.Count == 0 || _partnerIntro == null) return;
         var box = _introHeadline.layout;
         Vector2 c = box.width > 0f ? box.center : new Vector2(_partnerIntro.layout.width * 0.5f, _partnerIntro.layout.height * 0.24f);
-        float burst = Seg(t, 0.85f, 1.25f);
-        float r = Mathf.Lerp(20f, 165f, 1f - Mathf.Pow(1f - burst, 3f));
+        float r = Mathf.Lerp(20f, 175f, u * u * (3f - 2f * u));
         for (int i = 0; i < _introStars.Count; i++)
         {
             var st = _introStars[i];
-            float a = i * Mathf.PI * 2f / _introStars.Count + 0.3f + Mathf.Max(0f, t - 1.25f) * 0.8f;
+            float a = i * Mathf.PI * 2f / _introStars.Count + 0.3f;
             st.style.left = c.x + Mathf.Cos(a) * r - 18f;
-            st.style.top = c.y + Mathf.Sin(a) * r * 0.75f - 18f;
-            st.style.rotate = new Rotate(t * 120f + i * 30f);
-            float tw = 0.85f + 0.15f * Mathf.Sin(t * 9f + i);
-            st.style.scale = new Scale(new Vector3(tw, tw, 1f));
-            st.style.opacity = burst > 0f ? 1f : 0f;
+            st.style.top = c.y + Mathf.Sin(a) * r * 0.7f - 18f;
+            st.style.rotate = new Rotate(u * 180f);
+            st.style.scale = StyleKeyword.Null;
+            st.style.opacity = u > 0f && u < 1f ? 1f : 0f;
         }
     }
 

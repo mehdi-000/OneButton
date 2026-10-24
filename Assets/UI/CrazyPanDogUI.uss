@@ -2544,7 +2544,7 @@
     top: 18%;
     margin: 0;
     padding: 0;
-    font-size: 60px;
+    font-size: 54px;
     color: var(--sticker-cream);
     -unity-font-style: normal;
     -unity-font-definition: initial;
@@ -2655,4 +2655,29 @@
     translate: -50% -50%;
     -unity-font-definition: initial;
     -unity-font: url("project://database/Assets/Fonts/LilitaOne-Regular.ttf");
+}
+
+/* ═══════════ COMBO WORDS IN THE STICKER LOOK ═══════════
+   STREAK! / ON FIRE! … in the bubble and on landing: Lilita like the flip
+   number, a thick ink outline instead of the soft shadow, tight letters, a
+   slight tilt. The tier colours stay as the fill. */
+#combo-root .combo-popup-sub,
+#combo-root .combo-popup-perfect,
+.live-flip-stack .live-flip-milestone {
+    -unity-font-definition: initial;
+    -unity-font: url("project://database/Assets/Fonts/LilitaOne-Regular.ttf");
+    -unity-font-style: normal;
+    letter-spacing: 1px;
+    text-shadow: 0 0 0 rgba(0, 0, 0, 0);
+    -unity-text-outline-color: var(--sticker-ink);
+    rotate: -5deg;
+}
+
+#combo-root .combo-popup-sub,
+#combo-root .combo-popup-perfect {
+    -unity-text-outline-width: 6px;
+}
+
+.live-flip-stack .live-flip-milestone {
+    -unity-text-outline-width: 12px;
 }
