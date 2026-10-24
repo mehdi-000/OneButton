@@ -2452,9 +2452,9 @@
     text-shadow: 0 0 0 rgba(0, 0, 0, 0);
 }
 
-/* L1: what a landing adds, big in cream with a thick ink outline like the
-   logo (orange vanished against the dog), no box; PERFECT ×2 as a pink
-   stamp under it. */
+/* L1: what a landing adds, big and violet like the score it goes to, with a
+   cream rim and an ink edge (orange vanished against the dog), no box;
+   PERFECT ×2 as a pink stamp under it. */
 .landing-slip {
     position: absolute;
     translate: -50% -100%;
@@ -2466,8 +2466,17 @@
     margin: 0;
     padding: 0;
     font-size: 58px;
-    color: var(--sticker-cream);
-    -unity-text-outline-width: 8px;
+    color: var(--sticker-head);
+    -unity-text-outline-width: 3.5px;
+    -unity-text-outline-color: var(--sticker-cream);
+}
+
+/* the thin ink edge outside the cream rim: the same text behind, wider outline */
+.landing-slip-value--edge {
+    position: absolute;
+    left: 0;
+    top: 0;
+    -unity-text-outline-width: 7px;
     -unity-text-outline-color: var(--sticker-ink);
 }
 

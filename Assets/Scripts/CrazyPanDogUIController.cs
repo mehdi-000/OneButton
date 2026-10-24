@@ -3606,8 +3606,18 @@ public class CrazyPanDogUIController : MonoBehaviour
 
         var slip = new VisualElement { pickingMode = PickingMode.Ignore };
         slip.AddToClassList(LandingSlipClass);
-        var value = new Label("+" + gain.ToString("N0")) { pickingMode = PickingMode.Ignore };
-        value.AddToClassList("landing-slip-value");
+        // Violet with a cream rim and a thin ink edge outside it, like the
+        // dog's sticker rim. A label has one outline, so the ink edge is a
+        // second copy behind with a wider one.
+        string points = "+" + gain.ToString("N0");
+        var value = new VisualElement { pickingMode = PickingMode.Ignore };
+        var edge = new Label(points) { pickingMode = PickingMode.Ignore };
+        edge.AddToClassList("landing-slip-value");
+        edge.AddToClassList("landing-slip-value--edge");
+        var face = new Label(points) { pickingMode = PickingMode.Ignore };
+        face.AddToClassList("landing-slip-value");
+        value.Add(edge);
+        value.Add(face);
         slip.Add(value);
         if (perfect)
         {
