@@ -108,3 +108,11 @@ InitTestScene*.unity*
 # Local build output and browser-automation artifacts
 /finalitchbuild/
 /.playwright-mcp/
+/itchbuild_v2/
+/storybuild_web/
+/v2build_web/
+
+# Local playtest captures, research notes and reports
+/Captures/
+/reports/
+/research_notes/
