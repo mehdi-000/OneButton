@@ -77,6 +77,10 @@ public class LensLayoutDirector : MonoBehaviour
     [Tooltip("The landing chip only shows when the next dog to land is at least this many seconds ahead of the one after it. Closer than that: no chip, they are 'both now'.")]
     [SerializeField] float landingChipMinLead = 0.35f;
 
+    [Header("Fast pass")]
+    [Tooltip("Two lenses only fuse when their dogs' vertical speeds differ by less than this (m/s). A faster pass does not fuse: the glasses give way sideways, squash against each other and wobble back, and stay two.")]
+    [SerializeField] float maxFuseSpeedGap = 30f;
+
     /// <summary>Below this the lens is left entirely alone, so solo play is untouched.</summary>
     const float FusionEpsilon = 0.001f;
 
@@ -93,6 +97,8 @@ public class LensLayoutDirector : MonoBehaviour
     const float PressFraction = 0.99f;
     /// <summary>Extra depth the merge keeps once latched, so physics jitter cannot yo-yo it.</summary>
     const float ReleaseGap = 0.2f;
+    /// <summary>Half a dog's length in world units: a lens never gives way so far that its dog sticks out.</summary>
+    const float DogHalfLength = 1.3f;
 
     readonly List<MagnifiyingLens> _lenses = new();
     readonly List<MagnifiyingLens> _active = new();
@@ -333,6 +339,7 @@ public class LensLayoutDirector : MonoBehaviour
         if (n == 0) { _outline.EndFrame(0f, 0f); return; }
 
         AssignGroups(n);
+        UpdateBumps(n);
 
         int groupCount = 0;
         for (int i = 0; i < n; i++) groupCount = Mathf.Max(groupCount, _groupId[i] + 1);
@@ -573,7 +580,18 @@ public class LensLayoutDirector : MonoBehaviour
                     lens.ClearSplitView();
                     lens.ClearFusedBadgeAnchor();
                     lens.HostsLiveComposite = false;
-                    continue;   // alone and settled: hands off entirely
+                    // alone and settled: hands off, unless it is brushing past
+                    // another lens too fast to fuse with it
+                    if (_bumps.TryGetValue(lens, out var b))
+                    {
+                        var bp = lens.Placement;
+                        bp.Nudge = new Vector3(b.Off, 0f, 0f);
+                        bp.ScaleXY = AxisScale(b.Axis,
+                            1f - (1f - SquashAlong) * b.Sq,
+                            1f + (SquashAcross - 1f) * b.Sq);
+                        lens.Apply(bp);
+                    }
+                    continue;
                 }
 
                 bool isHost = idx == host;
@@ -811,9 +829,21 @@ public class LensLayoutDirector : MonoBehaviour
                             _active[a].MergeGroupStamp == _active[c].MergeGroupStamp;
 
                         float touch = _active[a].BubbleBaseWorldRadius + _active[c].BubbleBaseWorldRadius;
-                        float threshold = touch * (wereTogether ? splitTightness : mergeTightness);
+                        // A fused pair comes apart before either dog leaves the
+                        // fused glass (it sits between them, fusedScale times a
+                        // bubble's radius): held any longer, a dog flew on outside
+                        // it with no lens of his own, his own still folded away.
+                        float split = Mathf.Min(splitTightness, fusedScale * 0.85f);
+                        float threshold = touch * (wereTogether ? split : mergeTightness);
 
                         if ((_active[a].DogStableCentre - _active[c].DogStableCentre).magnitude > threshold)
+                            continue;
+                        // Dogs racing past each other do not fuse: the merge
+                        // would be over before it read, and the fused glass
+                        // would be torn apart again a moment later. They
+                        // brush past instead (UpdateBumps).
+                        if (!wereTogether &&
+                            Mathf.Abs(_active[a].DogVelocityY - _active[c].DogVelocityY) > maxFuseSpeedGap)
                             continue;
 
                         _groupId[c] = next;
@@ -823,5 +853,97 @@ public class LensLayoutDirector : MonoBehaviour
             }
             next++;
         }
+    }
+    // ── brushing past ───────────────────────────────────────────────────────
+    //
+    // Two lenses too fast to fuse still touch. Each gives way SIDEWAYS (along
+    // the flight line it would leave its dog behind), only as far as keeps its
+    // dog under the glass, and squashes against the other along the line
+    // between them. Both run on underdamped springs, so after the pass they
+    // wobble back to round instead of snapping.
+
+    sealed class Bump
+    {
+        public float Off, OffV, Sq, SqV;
+        public Vector2 Axis = Vector2.up;
+    }
+
+    readonly Dictionary<MagnifiyingLens, Bump> _bumps = new();
+    readonly List<float> _bumpOff = new();
+    readonly List<float> _bumpPress = new();
+    readonly List<Vector2> _bumpAxis = new();
+    readonly List<MagnifiyingLens> _bumpGone = new();
+
+    static float MaxGive(float radius) => Mathf.Max(0f, radius - DogHalfLength) * 0.9f;
+
+    void UpdateBumps(int n)
+    {
+        _bumpOff.Clear(); _bumpPress.Clear(); _bumpAxis.Clear();
+        for (int i = 0; i < n; i++) { _bumpOff.Add(0f); _bumpPress.Add(0f); _bumpAxis.Add(Vector2.up); }
+
+        for (int a = 0; a < n; a++)
+        {
+            for (int c = a + 1; c < n; c++)
+            {
+                if (_groupId[a] == _groupId[c]) continue;
+                var la = _active[a];
+                var lc = _active[c];
+                float ra = la.BubbleBaseWorldRadius, rc = lc.BubbleBaseWorldRadius;
+                float reach = ra + rc;
+                if (reach < 0.001f) continue;
+                Vector2 d = la.DogStableCentre - lc.DogStableCentre;
+                float dist = d.magnitude;
+                float over = reach - dist;
+                if (over <= 0f) continue;
+
+                // Lanes never swap, so the two always part to the same sides.
+                float side = la.LaneX != lc.LaneX ? Mathf.Sign(la.LaneX - lc.LaneX)
+                    : (la.LayoutKey < lc.LayoutKey ? -1f : 1f);
+                float give = over * 0.5f;
+                _bumpOff[a] += side * Mathf.Min(give, MaxGive(ra));
+                _bumpOff[c] -= side * Mathf.Min(give, MaxGive(rc));
+
+                float press = Mathf.Clamp01(over / reach);
+                Vector2 axis = dist > 0.0001f ? d / dist : Vector2.up;
+                if (press > _bumpPress[a]) { _bumpPress[a] = press; _bumpAxis[a] = axis; }
+                if (press > _bumpPress[c]) { _bumpPress[c] = press; _bumpAxis[c] = axis; }
+            }
+        }
+
+        float h = Mathf.Min(Time.deltaTime, 0.05f) * 0.5f;
+        for (int i = 0; i < n; i++)
+        {
+            var l = _active[i];
+            if (!_bumps.TryGetValue(l, out var b))
+            {
+                if (_bumpPress[i] <= 0f) continue;
+                b = new Bump();
+                _bumps[l] = b;
+            }
+            float maxOff = MaxGive(l.BubbleBaseWorldRadius);
+            float target = Mathf.Clamp(_bumpOff[i], -maxOff, maxOff);
+            for (int step = 0; step < 2; step++)
+            {
+                b.OffV += (-(b.Off - target) * 260f - b.OffV * 18f) * h;
+                b.Off += b.OffV * h;
+                b.SqV += (-(b.Sq - _bumpPress[i]) * 420f - b.SqV * 9f) * h;
+                b.Sq += b.SqV * h;
+            }
+            b.Off = Mathf.Clamp(b.Off, -maxOff, maxOff);
+            b.Sq = Mathf.Clamp(b.Sq, -0.6f, 1f);
+            if (_bumpPress[i] > 0f) b.Axis = _bumpAxis[i];
+        }
+
+        _bumpGone.Clear();
+        foreach (var kv in _bumps)
+        {
+            var b = kv.Value;
+            int i = kv.Key != null ? _active.IndexOf(kv.Key) : -1;
+            bool settled = (i < 0 || _bumpPress[i] <= 0f)
+                && Mathf.Abs(b.Off) < 0.002f && Mathf.Abs(b.OffV) < 0.01f
+                && Mathf.Abs(b.Sq) < 0.002f && Mathf.Abs(b.SqV) < 0.02f;
+            if (i < 0 || settled) _bumpGone.Add(kv.Key);
+        }
+        for (int i = 0; i < _bumpGone.Count; i++) _bumps.Remove(_bumpGone[i]);
     }
 }

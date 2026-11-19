@@ -3,10 +3,12 @@ using UnityEngine.UIElements;
 
 /// <summary>
 /// The first time ever a second dog joins, the game stops right after its
-/// entrance and the gull explains the pack in the tutorial's recipe box: one
-/// thumb spins every dog, a crash of any dog ends the run, and every dog
-/// doubles the points. A tap moves to the second line, holding starts the game
-/// again. Added by <see cref="CrazyPanDogUIController"/> after the partner intro.
+/// entrance and the gull explains the pack in the tutorial's recipe box. The
+/// dogs do not freeze: they hang in the air where they are, and holding the
+/// button spins them all, so the player feels one thumb turning every dog
+/// before reading on. The second line says to land them all butt first; the
+/// next tap lets them fall again, in slow motion for a moment. Added by
+/// <see cref="CrazyPanDogUIController"/> after the partner intro.
 /// </summary>
 public class PackGuide : MonoBehaviour
 {
@@ -21,6 +23,12 @@ public class PackGuide : MonoBehaviour
     bool _wasHeld;
     float _goLeft;
     float _savedTimeScale = 1f;
+    bool _spun;
+
+    // Every dog hangs where he is while the guide talks; this is what he had.
+    struct Held { public Rigidbody2D rb; public Vector2 v; public RigidbodyConstraints2D c; }
+    readonly System.Collections.Generic.List<Held> _held = new System.Collections.Generic.List<Held>();
+    const float SlowMoScale = 0.35f, SlowMoSeconds = 1.4f;
 
     VisualElement _root, _box, _finger;
     Label _text, _status;
@@ -35,17 +43,46 @@ public class PackGuide : MonoBehaviour
     {
         BuildUi();
         _savedTimeScale = Time.timeScale > 0f ? Time.timeScale : 1f;
-        Time.timeScale = 0f;
+        Hang();
         // A thumb still down from the spin must lift before a tap counts.
         _wasHeld = true;
+        _spun = false;
         _step = Step.First;
-        Show("A second dog! Your thumb spins <b>both</b> at once.", "PAUSED");
+        Show("A second dog! Hold: your thumb spins <b>both</b> at once. Try it!", "PAUSED");
     }
 
     void OnDisable()
     {
-        if (Time.timeScale == 0f) Time.timeScale = _savedTimeScale;
+        Release();
+        if (Time.timeScale == 0f || Mathf.Approximately(Time.timeScale, SlowMoScale)) Time.timeScale = _savedTimeScale;
         _root?.RemoveFromHierarchy();
+    }
+
+    void Hang()
+    {
+        _held.Clear();
+        foreach (var d in FindObjectsByType<PlayerController>(FindObjectsSortMode.None))
+        {
+            if (d == null || d.HasFallen) continue;
+            var rb = d.GetComponent<Rigidbody2D>();
+            if (rb == null) continue;
+            // Height locked, not gravity off: the dog resets his gravity every step.
+            // Turning stays free, which is the point.
+            _held.Add(new Held { rb = rb, v = rb.linearVelocity, c = rb.constraints });
+            rb.linearVelocity = Vector2.zero;
+            rb.constraints |= RigidbodyConstraints2D.FreezePositionX | RigidbodyConstraints2D.FreezePositionY;
+        }
+    }
+
+    void Release()
+    {
+        foreach (var h in _held)
+        {
+            if (h.rb == null) continue;
+            h.rb.constraints = h.c;
+            h.rb.linearVelocity = h.v;
+        }
+        _held.Clear();
     }
 
     void Update()
@@ -61,19 +98,22 @@ public class PackGuide : MonoBehaviour
         switch (_step)
         {
             case Step.First:
-                if (pressed)
+                // Spinning in the air is the lesson; the line moves on once he has let go again.
+                if (held) _spun = true;
+                if (_spun && !held)
                 {
                     _step = Step.Second;
                     _wasHeld = true;
-                    Show("Land <b>both</b> butt first. If one crashes, the run is over. Every dog <b>doubles</b> your points!", "PAUSED");
+                    Show("Land <b>both</b> butt first. If one crashes, the run is over. Every dog <b>doubles</b> your points! Tap to go.", "PAUSED");
                 }
                 break;
             case Step.Second:
                 if (pressed)
                 {
                     _step = Step.Go;
-                    _goLeft = 1.4f;
-                    Time.timeScale = _savedTimeScale;
+                    _goLeft = SlowMoSeconds;
+                    Release();
+                    Time.timeScale = SlowMoScale;
                     PlayerPrefs.SetInt(DonePref, 1);
                     PlayerPrefs.Save();
                     Show("Hold to spin them together. Go!", "");
@@ -81,7 +121,11 @@ public class PackGuide : MonoBehaviour
                 break;
             case Step.Go:
                 _goLeft -= Time.unscaledDeltaTime;
-                if (_goLeft <= 0f) Destroy(this);
+                if (_goLeft <= 0f)
+                {
+                    if (Mathf.Approximately(Time.timeScale, SlowMoScale)) Time.timeScale = _savedTimeScale;
+                    Destroy(this);
+                }
                 break;
         }
 

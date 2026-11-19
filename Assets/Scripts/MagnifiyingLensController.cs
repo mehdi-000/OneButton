@@ -52,6 +52,8 @@ public class MagnifiyingLens : MonoBehaviour
     bool _gameStarted;
 
     public bool IsMinimapVisible => _minimapVisible;
+    /// <summary>Dogs whose own lens stays hidden because a pan lens (the ceiling variant) shows them. Rewritten every frame by PanLenses.</summary>
+    public static readonly HashSet<PlayerController> CoveredDogs = new HashSet<PlayerController>();
     public float ScreenSizeScaleFactor { get; private set; } = 1f;
     public float OverallSizeMultiplier => overallSizeMultiplier;
 
@@ -103,13 +105,15 @@ public class MagnifiyingLens : MonoBehaviour
     /// <summary>What the close-up sees normally: the world plus the dogs' own layer.</summary>
     static int NormalCloseMask => (1 << 0) | (1 << PlayerController.DogRenderLayer);
 
+    /// <summary>Vertical speed of this lens's dog (0 without one), for the director's grouping.</summary>
+    public float DogVerticalVelocity { get { var d = RegistryDog(); return d != null ? d.VerticalVelocity : 0f; } }
+
     /// <summary>
-    /// Rotation-stable anchor: the body's PIVOT, not its centre of mass. The
-    /// COM swings around the pivot while the dog spins, and everything the
-    /// director derives from it — the fused bubble's centre, the band order —
-    /// wobbled in sympathy with every flip. The pivot sits a touch off the
-    /// sprite's visual centre, which matters for a bubble ON one dog (that
-    /// keeps using DogWorldCentre) but not for the centre of a group.
+    /// Rotation-stable anchor: the body's centre of mass. Physics spins the
+    /// dog around it, both under its own momentum and while the button turns
+    /// it, so it travels a clean arc. The PIVOT circles it about 0.9 units out
+    /// with every flip, and the fused bubble centred on pivots shook in time
+    /// with the spins.
     /// </summary>
     public Vector3 DogStableCentre
     {
@@ -118,7 +122,7 @@ public class MagnifiyingLens : MonoBehaviour
             Transform body = ResolveBodyTransform();
             if (body == null) return transform.position;
             var rb2d = body.GetComponent<Rigidbody2D>();
-            Vector2 centre = rb2d != null ? rb2d.position : (Vector2)body.position;
+            Vector2 centre = rb2d != null ? rb2d.worldCenterOfMass : (Vector2)body.position;
             return new Vector3(centre.x, centre.y, 0f);
         }
     }
@@ -395,7 +399,6 @@ public class MagnifiyingLens : MonoBehaviour
     // ── fused badge anchor: where this dog's combo counter should sit while
     //    its dog is shown inside a fused bubble's band ─────────────────────
     VisualElement _landingChip;
-    Label _landingChipLabel;
     Color _landingAccent;
     bool _landingActive;
     readonly List<VisualElement> _columnDividers = new();
@@ -404,7 +407,8 @@ public class MagnifiyingLens : MonoBehaviour
     /// <summary>
     /// The artifact-style landing cue for the fused composite: the slot whose
     /// dog lands next carries a filled accent CIRCLE with a dark ▼ (plus the
-    /// director tints that column's glass), and thin divider lines separate
+    /// director tints that column's glass; the ▼ is the sticker arrow drawn in
+    /// DrawLandingArrow), and thin divider lines separate
     /// the columns. No rectangular frame — the world-space panel clips
     /// children rectangularly and a frame poked out of the round glass.
     /// </summary>
@@ -417,12 +421,7 @@ public class MagnifiyingLens : MonoBehaviour
             _landingChip?.RemoveFromHierarchy();
             _landingChip = new VisualElement { pickingMode = PickingMode.Ignore };
             _landingChip.style.position = Position.Absolute;
-            _landingChipLabel = new Label("\u25BC") { pickingMode = PickingMode.Ignore };
-            _landingChipLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
-            _landingChipLabel.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _landingChipLabel.style.color = new Color(0.14f, 0.08f, 0.02f, 0.95f);
-            _landingChipLabel.style.flexGrow = 1f;
-            _landingChip.Add(_landingChipLabel);
+            _landingChip.generateVisualContent += DrawLandingArrow;
             _minimapCloseView.Add(_landingChip);
             _dividerCount = -1;   // dividers died with the old tree too
         }
@@ -453,22 +452,17 @@ public class MagnifiyingLens : MonoBehaviour
         }
 
         float w = _minimapCloseView.resolvedStyle.width;
-        float chip = float.IsNaN(w) || w < 1f ? 60f : w * 0.16f;
+        float chip = float.IsNaN(w) || w < 1f ? 56f : w * 0.15f;
         float frac = 100f / Mathf.Max(1, count);
         _landingChip.style.width = chip;
         _landingChip.style.height = chip;
-        _landingChip.style.borderTopLeftRadius = chip * 0.5f;
-        _landingChip.style.borderTopRightRadius = chip * 0.5f;
-        _landingChip.style.borderBottomLeftRadius = chip * 0.5f;
-        _landingChip.style.borderBottomRightRadius = chip * 0.5f;
-        _landingChipLabel.style.fontSize = chip * 0.55f;
 
         if (columns)
         {
             // Centred in the landing column, low but safely inside the circle.
             float cxPct = (index + 0.5f) * frac;
             _landingChip.style.left = Length.Percent(cxPct);
-            _landingChip.style.top = Length.Percent(72f);
+            _landingChip.style.top = Length.Percent(80f);
             _landingChip.style.translate = new Translate(Length.Percent(-50f), Length.Percent(-50f));
         }
         else
@@ -482,6 +476,60 @@ public class MagnifiyingLens : MonoBehaviour
         _landingAccent = accent;
         _landingActive = true;
         _landingChip.style.display = DisplayStyle.Flex;
+    }
+
+    // The landing arrow, sticker style like the score card: a chunky ▼ in the
+    // dog's colour, ink outline over a cream one, bobbing gently. Drawn on an
+    // 80-unit box, the shape 64 wide, the cream rim filling the rest.
+    static readonly Vector2[] s_arrow =
+    {
+        new(-16f, -30f), new(16f, -30f), new(16f, 0f), new(32f, 0f),
+        new(0f, 34f), new(-32f, 0f), new(-16f, 0f),
+    };
+    static readonly Color s_arrowInk = new Color32(40, 0, 90, 255);
+    static readonly Color s_arrowCream = new Color32(255, 248, 234, 255);
+    // The leader has no partner accent (AccentColor falls back to white):
+    // his arrow takes his orange, as on the rail.
+    static readonly Color s_leaderArrow = new Color32(242, 155, 58, 255);
+    float _landingBob;
+
+    void DrawLandingArrow(MeshGenerationContext ctx)
+    {
+        var r = _landingChip.contentRect;
+        if (r.width < 1f) return;
+        float s = r.width / 80f;
+        var c = new Vector2(r.width * 0.5f, r.height * 0.5f + _landingBob * 5f * s);
+        var p = ctx.painter2D;
+        p.lineJoin = LineJoin.Round;
+
+        void Shape()
+        {
+            p.BeginPath();
+            p.MoveTo(c + s_arrow[0] * s);
+            for (int i = 1; i < s_arrow.Length; i++) p.LineTo(c + s_arrow[i] * s);
+            p.ClosePath();
+        }
+
+        Shape();
+        p.strokeColor = s_arrowCream;
+        p.lineWidth = 16f * s;
+        p.Stroke();
+        Shape();
+        var fill = _landingAccent == Color.white ? s_leaderArrow : _landingAccent;
+        fill.a = 1f;
+        p.fillColor = fill;
+        p.Fill();
+        p.strokeColor = s_arrowInk;
+        p.lineWidth = 6f * s;
+        p.Stroke();
+        // a glint on the left of the stem
+        p.BeginPath();
+        p.MoveTo(c + new Vector2(-9f, -24f) * s);
+        p.LineTo(c + new Vector2(-9f, 2f) * s);
+        p.strokeColor = new Color(1f, 1f, 1f, 0.55f);
+        p.lineWidth = 4f * s;
+        p.lineCap = LineCap.Round;
+        p.Stroke();
     }
 
     public void ClearLandingHighlight()
@@ -739,12 +787,12 @@ public class MagnifiyingLens : MonoBehaviour
         {
             transform.position = restTarget;
         }
+        if (_layoutApplied) transform.position += _layout.Nudge;
 
         if (_landingActive && _landingChip != null)
         {
-            Color c = _landingAccent;
-            c.a = 0.8f + 0.2f * Mathf.Sin(Time.time * 6f);
-            _landingChip.style.backgroundColor = c;
+            _landingBob = Mathf.Sin(Time.unscaledTime * Mathf.PI * 2f / 1.1f);
+            _landingChip.MarkDirtyRepaint();
             foreach (var d in _columnDividers) d.style.display = DisplayStyle.Flex;
         }
 
@@ -961,6 +1009,10 @@ public class MagnifiyingLens : MonoBehaviour
             show = GameplayEventBus.PeakHeightAbovePlaySurface >= soloAppearHeightMeters;
 
         if (show && !HostsLiveComposite && OffscreenDogIndicators.IsMarked(RegistryDog()))
+            show = false;
+
+        // A dog already under a pan's glass (PanLenses) is shown large there.
+        if (show && CoveredDogs.Count > 0 && CoveredDogs.Contains(RegistryDog()))
             show = false;
 
         // Set while the group is fused into one bubble that is not this one —

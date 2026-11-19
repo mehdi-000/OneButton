@@ -12,6 +12,13 @@ public struct LensPlacement
     /// </summary>
     public Vector3? Position;
 
+    /// <summary>
+    /// Added straight onto wherever the bubble ends up, unsmoothed: the
+    /// sideways give of two lenses brushing past each other. The eased
+    /// Position would trail a fast dog; this rides on it exactly.
+    /// </summary>
+    public Vector3 Nudge;
+
     public float ScaleMultiplier;
 
     /// <summary>

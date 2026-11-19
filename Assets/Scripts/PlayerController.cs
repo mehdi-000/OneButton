@@ -84,6 +84,9 @@ public class PlayerController : MonoBehaviour
     public float FlipHoldTime => _flipHoldTime;
     public float HeightAbovePlaySurface { get; private set; }
 
+    /// <summary>Body centre, unmoved by the spin — the pivot orbits it while he turns.</summary>
+    public float ReferenceY => CurrentReferenceY();
+
     /// <summary>Current vertical speed — the camera leads the landing dog by this.</summary>
     public float VerticalVelocity => _rb != null ? _rb.linearVelocity.y : 0f;
 
@@ -117,6 +120,13 @@ public class PlayerController : MonoBehaviour
     /// gravityScale, and the flip logic rewrites gravityScale from that cache every
     /// frame, so partners must go through here instead of touching the rigidbody.
     /// </summary>
+    /// <summary>
+    /// This dog's own clock (the ceiling variant slows only the dog at a pan):
+    /// scales the held spin. Velocity and gravity are scaled by whoever sets it.
+    /// 1 everywhere else.
+    /// </summary>
+    public float LocalTimeScale = 1f;
+
     public void ApplyGravityScaleMultiplier(float multiplier)
     {
         _defaultGravity *= multiplier;
@@ -160,7 +170,7 @@ public class PlayerController : MonoBehaviour
         {
             _externalFlipHeld = false;
             if (releaseAngularMomentumFactor > 0f)
-                _rb.angularVelocity = _lastFlipSpeed * Mathf.Deg2Rad * releaseAngularMomentumFactor;
+                _rb.angularVelocity = _lastFlipSpeed * Mathf.Deg2Rad * releaseAngularMomentumFactor * LocalTimeScale;
         }
     }
 
@@ -242,7 +252,7 @@ public class PlayerController : MonoBehaviour
 
         if (_flipHeld || _attractFlipHeld || _externalFlipHeld)
         {
-            _flipHoldTime += Time.fixedDeltaTime;
+            _flipHoldTime += Time.fixedDeltaTime * LocalTimeScale;
             float t = flipRampSeconds > 0f ? Mathf.Clamp01(_flipHoldTime / flipRampSeconds) : 1f;
             t = t * t * (3f - 2f * t);
 
@@ -252,7 +262,7 @@ public class PlayerController : MonoBehaviour
                 : 0f;
 
             _lastFlipSpeed = Mathf.Lerp(flipSpeedStart, flipSpeedMax + boost, t);
-            _rb.MoveRotation(_rb.rotation + _lastFlipSpeed * Time.fixedDeltaTime);
+            _rb.MoveRotation(_rb.rotation + _lastFlipSpeed * Time.fixedDeltaTime * LocalTimeScale);
             _rb.angularVelocity = 0f;
         }
 
@@ -409,7 +419,7 @@ public class PlayerController : MonoBehaviour
         {
             GameplayEventBus.RaiseFlipHoldEnded();
             if (releaseAngularMomentumFactor > 0f)
-                _rb.angularVelocity = _lastFlipSpeed * Mathf.Deg2Rad * releaseAngularMomentumFactor;
+                _rb.angularVelocity = _lastFlipSpeed * Mathf.Deg2Rad * releaseAngularMomentumFactor * LocalTimeScale;
         }
     }
 
@@ -556,8 +566,12 @@ public class PlayerController : MonoBehaviour
     /// like any bad landing; on the title screen and during the guided
     /// tutorial the dog is simply put back over the pan to try again.
     /// </summary>
+    /// <summary>Set by a mode that puts a dog back over the pan instead of crashing the run; returns true when it did.</summary>
+    public static System.Func<PlayerController, bool> OffPanRespawn;
+
     void HitFloor()
     {
+        if (CrazyPanDogUIController.GameStarted && !AttractMode && OffPanRespawn != null && OffPanRespawn(this)) return;
         if (AttractMode || ForgiveLandings || !CrazyPanDogUIController.GameStarted)
         {
             RecenterToSpawn();
