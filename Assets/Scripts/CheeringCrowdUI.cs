@@ -30,6 +30,30 @@ public class CheeringCrowdUI : MonoBehaviour
     [SerializeField] float shakeFrequency = 38f;
     [SerializeField] float entryOvershoot = 1.15f;
 
+    /// <summary>
+    /// Set by the ceiling-pan variant while a ceiling stands: there every bounce is
+    /// a landing, and the crowd would never leave. It cheers on a breakthrough instead.
+    /// </summary>
+    public static bool LandingsQuiet;
+    static CheeringCrowdUI s_instance;
+
+    /// <summary>The whole crowd storms in at once, whatever has been unlocked.</summary>
+    public static void CelebrateNow(float pauseSeconds = 0f)
+    {
+        var c = s_instance;
+        if (c == null) return;
+        // A celebration that pauses the game: the crowd runs on real time and
+        // is not faded behind the pack for once.
+        s_pauseUntil = Time.unscaledTime + pauseSeconds;
+        c.PlayCameo(c._girl, slideFromLeft: false);
+        c.PlayCameo(c._man, slideFromLeft: true);
+        c.PlayCameo(c._alien, slideFromLeft: false);
+    }
+
+    static float s_pauseUntil = float.NegativeInfinity;
+    static bool Paused => Time.unscaledTime < s_pauseUntil;
+    static float Dt => Paused ? Time.unscaledDeltaTime : Time.deltaTime;
+
     UIDocument _ui;
     VisualElement _man;
     VisualElement _girl;
@@ -62,6 +86,7 @@ public class CheeringCrowdUI : MonoBehaviour
 
     void OnEnable()
     {
+        s_instance = this;
         GameplayEventBus.TrampolineLanding += OnTrampolineLanding;
         GameplayEventBus.TotalLifetimeFlipsChanged += OnTotalFlipsChanged;
         GameplayEventBus.FlipHoldStarted += OnFlipHoldStarted;
@@ -80,6 +105,7 @@ public class CheeringCrowdUI : MonoBehaviour
         GameplayEventBus.FallenOffSurface -= OnFallenOffSurface;
         GameplayEventBus.PlayerFell -= OnPlayerFell;
         StopAllCrowdRoutines();
+        if (s_instance == this) s_instance = null;
     }
 
     void CacheRefs()
@@ -115,7 +141,7 @@ public class CheeringCrowdUI : MonoBehaviour
 
     void OnTrampolineLanding(TrampolineLandingInfo info)
     {
-        if (!info.WasCleanLanding) return;
+        if (!info.WasCleanLanding || LandingsQuiet) return;
 
         // With partners in play, one dog landing cleanly while its sibling is
         // still airborne (or about to crash into the game-over screen) is not a
@@ -195,7 +221,7 @@ public class CheeringCrowdUI : MonoBehaviour
     /// Full opacity while the dog is alone; faded once the screen fills up.
     /// </summary>
     float CameoOpacity() =>
-        GameplayEventBus.PartnersActive ? Mathf.Clamp01(cameoOpacityWithPartners) : 1f;
+        GameplayEventBus.PartnersActive && !Paused ? Mathf.Clamp01(cameoOpacityWithPartners) : 1f;
 
     IEnumerator CameoRoutine(VisualElement el, bool slideFromLeft, System.Action onDone)
     {
@@ -211,7 +237,8 @@ public class CheeringCrowdUI : MonoBehaviour
         if (holdAfterShake > 0f)
         {
             ResetPersonTransform(el);
-            yield return new WaitForSeconds(holdAfterShake);
+            if (Paused) yield return new WaitForSecondsRealtime(holdAfterShake);
+            else yield return new WaitForSeconds(holdAfterShake);
         }
 
         yield return SlideHorizontal(el, 0f, offX, slideOutDuration, easeOut: false, useOvershoot: false);
@@ -233,7 +260,7 @@ public class CheeringCrowdUI : MonoBehaviour
 
         while (t < dur)
         {
-            t += Time.deltaTime;
+            t += Dt;
             float u = Mathf.Clamp01(t / dur);
             float eased = easeOut
                 ? (useOvershoot ? EaseOutBack(u, entryOvershoot) : 1f - Mathf.Pow(1f - u, 3f))
@@ -253,7 +280,7 @@ public class CheeringCrowdUI : MonoBehaviour
 
         while (t < dur)
         {
-            t += Time.deltaTime;
+            t += Dt;
             float u = Mathf.Clamp01(t / dur);
             float damp = Mathf.Exp(-4.2f * u);
             float wave = t * shakeFrequency;

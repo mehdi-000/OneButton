@@ -21,6 +21,8 @@ public class MultiPlayerJuggleController : MonoBehaviour
     [SerializeField] float[] partnerXOffsets;
     [Tooltip("Where a new partner appears, as a fraction of the height the pack had reached when it was earned. 0.5 = halfway between the pan and the dog that triggered it — always below that dog, always well clear of the pan, and it needs nothing from the camera.")]
     [SerializeField, Range(0.05f, 0.9f)] float partnerSpawnHeightFraction = 0.2f;
+    [Tooltip("A new partner never appears lower than this above the pan, metres. 0 = off (main game). The ceiling variant earns its second dog right after a breakthrough, when the pack may already be on its way down.")]
+    [SerializeField] float partnerSpawnMinHeightMeters;
     [Tooltip("Gravity multiplier per partner. Keep the spread small — even 3% shifts the juggle period enough to drift out of lockstep over a few arcs. 1 matches the primary player exactly.")]
     [SerializeField] float[] partnerGravityScales;
     [FormerlySerializedAs("secondPlayerTint")]
@@ -50,6 +52,7 @@ public class MultiPlayerJuggleController : MonoBehaviour
 
     /// <summary>Live partner list for UI (per-dog combo lines).</summary>
     public System.Collections.Generic.IReadOnlyList<PlayerController> Partners => _partners;
+    public PlayerController PrimaryPlayer => primaryPlayer;
 
     /// <summary>Accent colour used for partner N — lets the UI colour-match its combo line.</summary>
     public Color PartnerAccent(int index) => PartnerTint(index);
@@ -268,7 +271,7 @@ public class MultiPlayerJuggleController : MonoBehaviour
         float height = Mathf.Max(0f, anchor.HeightAbovePlaySurface);
         float surfaceY = rootY - height;
 
-        return surfaceY + height * partnerSpawnHeightFraction;
+        return surfaceY + Mathf.Max(height * partnerSpawnHeightFraction, partnerSpawnMinHeightMeters);
     }
 
     void SpawnPartner(int partnerIndex)

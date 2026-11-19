@@ -34,6 +34,15 @@ public class CameraFlyIn : MonoBehaviour
 
     public static bool ShouldPlay => !Played;
 
+    // While the opening runs, a tap belongs to it (skip) and must not also reach
+    // the title's "tap anywhere to start". The skip frame itself is swallowed too,
+    // because the title may read the same press after this script handled it.
+    static bool s_holdsTaps;
+    static int s_swallowUntilFrame = -1;
+    public static bool SwallowsTaps => s_holdsTaps || Time.frameCount <= s_swallowUntilFrame;
+    /// <summary>A control on the title handled this frame's press: the title must not also read it as "start".</summary>
+    public static void SwallowTap() => s_swallowUntilFrame = Time.frameCount + 1;
+
     public void Begin(CameraHeightZoom cam, PlayerController dog, VisualElement uiRoot)
     {
         _cam = cam;
@@ -74,6 +83,7 @@ public class CameraFlyIn : MonoBehaviour
             _dogRb.linearVelocity = Vector2.zero;
         }
         if (_variant == 3 && _dogRb != null) BeginGull();
+        s_holdsTaps = true;
     }
 
     // ── 3 Möwe ────────────────────────────────────────────────────────────────
@@ -93,8 +103,21 @@ public class CameraFlyIn : MonoBehaviour
     // pan rim would hide DOG), about where the attract jumps keep it anyway.
     const float HoldZoom = 1.3f;
 
-    enum Stage { Carry, Fall, Rise, Show, Drop, Done }
+    enum Stage { Sleep, Carry, Fall, Rise, Show, Drop, Done }
     Stage _stage;
+
+    // ── 3b Regal ──────────────────────────────────────────────────────────────
+    // The ceiling variant's opening: no gull, the dog is asleep on the kitchen
+    // shelf, turns in his sleep until he rolls off, and everything from the
+    // fall on is the gull opening's own code. Set by CeilingStages (NaN = gull).
+    public static float ShelfTopY = float.NaN;
+    /// <summary>Leftmost and rightmost X he may lie at and still be wholly on the board.</summary>
+    public static float ShelfMinX = float.NegativeInfinity, ShelfMaxX = float.PositiveInfinity;
+    static bool ShelfOpening => !float.IsNaN(ShelfTopY);
+    const float SleepFor = 2.0f;       // seconds of Zzz before he starts to turn
+    const float TipFor = 0.5f;         // seconds of turning until he is over the edge
+    const float TipTurn = 50f;         // degrees he turns in his sleep before he drops
+    float _dogHalfLength, _dogHalfWidth;
     Transform _gull;
     Label _oops;
     float _dogX, _centreX, _gullWidth;
@@ -135,13 +158,15 @@ public class CameraFlyIn : MonoBehaviour
             if (body == null || r.bounds.size.sqrMagnitude > body.bounds.size.sqrMagnitude) body = r;
         _dogCentreOffset = body != null ? body.bounds.center - _dog.transform.position : Vector3.zero;
         _dogCentreOffset.z = 0f;
+        _dogHalfWidth = body != null ? body.bounds.size.x * 0.5f : 0.45f;
+        _dogHalfLength = body != null ? body.bounds.size.y * 0.5f : 1.2f;
         float feet = _dog.transform.position.y;
         foreach (var c in _dog.GetComponentsInChildren<Collider2D>())
             if (!c.isTrigger) feet = Mathf.Min(feet, c.bounds.min.y);
         _pivotAboveFeet = _dog.transform.position.y - feet;
         _savedConstraints = _dogRb.constraints;
 
-        var sprite = Resources.Load<Sprite>("Opening/Gull");
+        var sprite = ShelfOpening ? null : Resources.Load<Sprite>("Opening/Gull");
         if (sprite != null)
         {
             var go = new GameObject("Opening Gull");
@@ -154,7 +179,7 @@ public class CameraFlyIn : MonoBehaviour
             _gull = go.transform;
         }
 
-        _oops = new Label("Oh no!") { pickingMode = PickingMode.Ignore };
+        _oops = new Label(ShelfOpening ? "Zzz" : "Oh no!") { pickingMode = PickingMode.Ignore };
         _oops.AddToClassList("flyin-oops");
         _oops.style.display = DisplayStyle.None;
         _root?.Add(_oops);
@@ -170,10 +195,56 @@ public class CameraFlyIn : MonoBehaviour
         // The normal camera films all of it; it only needs room for the gull
         // above the dog, and starts on that wide frame instead of zooming out to it.
         CameraHeightZoom.OverrideActive = false;
-        CameraHeightZoom.ExtraHeadroom = 6f;
+        CameraHeightZoom.ExtraHeadroom = ShelfOpening ? 2f : 6f;
         CameraHeightZoom.SnapNext = true;
-        _stage = Stage.Carry;
-        UpdateGull();
+        _stage = ShelfOpening ? Stage.Sleep : Stage.Carry;
+        if (ShelfOpening) UpdateShelf(); else UpdateGull();
+    }
+
+    // Asleep on his side on the board, breathing, right under the logo's dog so
+    // he lands beneath it like the gull's drop. Then he turns in his sleep, more
+    // and more, until he is over the edge and falls — the gull's fall from there.
+    void UpdateShelf()
+    {
+        float t = _t;
+        var cam = Camera.main;
+        if (_stage == Stage.Sleep)
+        {
+            ResolveTarget();
+            float x = Mathf.Clamp(_targetKnown ? _target.x : _centreX, ShelfMinX, ShelfMaxX);
+            float tip = Mathf.Clamp01((t - SleepFor) / TipFor);
+            float rot = 90f + Mathf.Sin(t * 2.2f) * 3f + tip * tip * TipTurn;
+            // His lowest point rests on the board, whichever way he is turned.
+            float r = rot * Mathf.Deg2Rad;
+            float below = _dogHalfWidth * Mathf.Abs(Mathf.Sin(r)) + _dogHalfLength * Mathf.Abs(Mathf.Cos(r));
+            Vector3 off = Quaternion.Euler(0f, 0f, rot) * _dogCentreOffset;
+            var pos = new Vector2(x - off.x, ShelfTopY + below - off.y);
+            _dogRb.position = pos;
+            _dogRb.rotation = rot;
+            _dog.transform.SetPositionAndRotation(new Vector3(pos.x, pos.y, _dog.transform.position.z), Quaternion.Euler(0f, 0f, rot));
+            if (tip >= 1f) LetGo();
+        }
+
+        // "Zzz" drifts up beside him while he sleeps; "huh?" as he goes over.
+        if (_oops != null)
+        {
+            bool on = t < SleepFor + TipFor + 0.7f && _stage <= Stage.Fall;
+            _oops.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+            if (on && cam != null && _root?.panel != null)
+            {
+                bool awake = t >= SleepFor;
+                _oops.text = awake ? "huh?" : "Zzz";
+                float rise = awake ? 0f : Mathf.Repeat(t, 1.6f) * 0.8f;
+                Vector3 centre = _dogRb.position + (Vector2)(Quaternion.Euler(0f, 0f, _dogRb.rotation) * _dogCentreOffset);
+                Vector3 sp = cam.WorldToScreenPoint(new Vector3(centre.x + 1.6f, centre.y + 1.4f + rise, 0f));
+                Vector2 p = RuntimePanelUtils.ScreenToPanel(_root.panel, new Vector2(sp.x, Screen.height - sp.y));
+                _oops.style.left = p.x;
+                _oops.style.top = p.y;
+                float pop = awake ? Mathf.Clamp01((t - SleepFor) / 0.15f) : 1f;
+                float sc = Mathf.Lerp(1.6f, 1f, pop) * (awake ? 1f : 0.8f);
+                _oops.style.scale = new Scale(new Vector3(sc, sc, 1f));
+            }
+        }
     }
 
     // Where the dog's pivot must be, and how he must be turned, for his body
@@ -300,8 +371,21 @@ public class CameraFlyIn : MonoBehaviour
         float speed = Mathf.Sqrt(2f * g * height);
         _riseDuration = speed / g;
         _riseT = 0f;
-        _dogRb.linearVelocity = new Vector2(0f, speed);
+        // From the shelf he lands beside the logo dog's column (the board ends
+        // before it), so the rise drifts him across; the gull's drop lands him
+        // right under it and the drift is nil.
+        float dx = _targetKnown ? _target.x - _dogRb.position.x : 0f;
+        if (Mathf.Abs(dx) > 0.05f) _dogRb.constraints &= ~RigidbodyConstraints2D.FreezePositionX;
+        _dogRb.linearVelocity = new Vector2(dx / _riseDuration, speed);
         _dogRb.angularVelocity = (_targetKnown ? _targetRot : 0f) / _riseDuration;
+        // The logo's dog was measured against this exact frame; the camera holds it
+        // until he kicks off, so no headroom or zoom rule can move the logo away
+        // from where he tops out.
+        _cam.RestingFrame(out _, out float restOrtho);
+        float holdOrtho = restOrtho * HoldZoom;
+        CameraHeightZoom.OverrideOrtho = holdOrtho;
+        CameraHeightZoom.OverrideCentreY = _cam.FrameCentreFor(holdOrtho);
+        CameraHeightZoom.OverrideActive = true;
     }
 
     void UpdateRise()
@@ -328,6 +412,7 @@ public class CameraFlyIn : MonoBehaviour
     {
         _stage = Stage.Drop;
         _dropAt = Time.unscaledTime;
+        CameraHeightZoom.OverrideActive = false;
         ShowTitle();
         _dog.SetSpawnX(_centreX);
         float g = Mathf.Abs(Physics2D.gravity.y) * Mathf.Max(0.1f, _dogRb.gravityScale);
@@ -362,6 +447,7 @@ public class CameraFlyIn : MonoBehaviour
     void ShowTitle()
     {
         _done = true;
+        s_holdsTaps = false;
         if (_build != null) _build.Finish();
         _build = null;
         if (_logo != null) _logo.Assembling = false;
@@ -384,19 +470,32 @@ public class CameraFlyIn : MonoBehaviour
         _dog.ResetSessionScores();
     }
 
-    // A tap: straight to the title, the dog falls home from wherever he is.
+    const float SkipDropHeight = 7f;
+
+    // A tap: straight to the title, the dog put back over the pan at once.
     void SkipGull()
     {
         SetTimeScale(1f);
+        s_swallowUntilFrame = Time.frameCount + 1;
+        CameraHeightZoom.OverrideActive = false;
         _dog.SetSpawnX(_centreX);
-        if (_stage == Stage.Carry)
+        if (_stage < Stage.Drop)
         {
+            // Falling home from wherever he was took seconds and could land him on his head.
+            // Put back a little above the pan instead, so he drops in and bounces like on the title.
             _dogRb.bodyType = RigidbodyType2D.Dynamic;
+            _dogRb.constraints = _savedConstraints;
+            _dogRb.gravityScale = _savedGravity;
+            _dogRb.rotation = 0f;
+            _dogRb.position = new Vector2(_centreX, LandingPivotY() + SkipDropHeight);
+            _dog.transform.SetPositionAndRotation(new Vector3(_centreX, _dogRb.position.y, _dog.transform.position.z), Quaternion.identity);
             _dogRb.linearVelocity = Vector2.zero;
             _dogRb.angularVelocity = 0f;
+            CameraHeightZoom.SnapNext = true;
         }
         if (_stage < Stage.Drop) ShowTitle();
         CameraHeightZoom.ContractSpeedOverride = 4f;
+        if (_oops != null) _oops.style.display = DisplayStyle.None;
         if (_gull != null) StartCoroutine(GullOff());
         EndOpening();
     }
@@ -405,11 +504,13 @@ public class CameraFlyIn : MonoBehaviour
     {
         // Read live: when the opening begins, the camera may not have found the pan yet.
         _panY = _cam.PanY;
-        bool tapped = _t > 0.3f && UnityEngine.InputSystem.Pointer.current != null
-                      && UnityEngine.InputSystem.Pointer.current.press.wasPressedThisFrame;
+        var kb = UnityEngine.InputSystem.Keyboard.current;
+        bool tapped = _t > 0.3f && ((UnityEngine.InputSystem.Pointer.current != null
+                      && UnityEngine.InputSystem.Pointer.current.press.wasPressedThisFrame)
+                      || (kb != null && (kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame)));
         if (tapped && _stage < Stage.Drop) { SkipGull(); return; }
 
-        UpdateGull();
+        if (ShelfOpening) UpdateShelf(); else UpdateGull();
         switch (_stage)
         {
             case Stage.Fall: UpdateTumble(); break;
@@ -464,7 +565,7 @@ public class CameraFlyIn : MonoBehaviour
                 float hold = 0.18f;
                 float g = Mathf.Clamp01((u - hold) / (1f - hold));
                 float e = g * g * (3f - 2f * g);
-                float wideOrtho = 260f;
+                float wideOrtho = CameraHeightZoom.CapForScreen(260f);
                 float wideCentre = _panY + StartHeight * 0.55f;
                 ortho = Mathf.Exp(Mathf.Lerp(Mathf.Log(wideOrtho), Mathf.Log(_endOrtho), e));
                 centre = Mathf.Lerp(wideCentre, _endCentre, e);
@@ -519,6 +620,7 @@ public class CameraFlyIn : MonoBehaviour
     void Finish()
     {
         _done = true;
+        s_holdsTaps = false;
         CameraHeightZoom.OverrideActive = false;
         CrazyPanDogUIController.InputBlocked = false;
         foreach (var l in _marks) l?.RemoveFromHierarchy();
@@ -618,6 +720,7 @@ public class CameraFlyIn : MonoBehaviour
 
     void OnDestroy()
     {
+        s_holdsTaps = false;
         GameplayEventBus.TrampolineLanding -= OnDogLanded;
         if (_variant == 3 && Time.timeScale > 0f && Time.timeScale < 1f) SetTimeScale(1f);
         CameraHeightZoom.ContractSpeedOverride = 0f;
