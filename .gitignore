@@ -12,6 +12,7 @@
 /[Bb]uild/
 /[Bb]uilds/
 /[Bb]uilds-[Ss]tory/
+/[Bb]uilds-[Cc]eiling/
 /[Ll]ogs/
 /[Uu]ser[Ss]ettings/
 *.log
@@ -107,6 +108,9 @@ InitTestScene*.unity*
 /[Aa]ssets/[Ss]ceneDependencyCache*
 # Local build output and browser-automation artifacts
 /finalitchbuild/
+/Builds-Windows/
+/Builds-Windows.zip
+/Builds-Android/
 /.playwright-mcp/
 /itchbuild_v2/
 /storybuild_web/

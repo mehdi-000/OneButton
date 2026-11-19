@@ -64,7 +64,7 @@ sticker() { # in out : wobbly cream contour + dark edge, no trim
   magick e.png c.png -compose over -composite $1 -compose over -composite $2
 }
 
-l5stars() { # out : the star placement Mehdi liked (from L5), in canvas coordinates
+l5stars() { # out : the chosen star placement (from L5), in canvas coordinates
   magick -size ${W}x${H} xc:none -stroke $EDGE -strokewidth 6 \
     -fill $GOLD -draw "$(star 1070 120 58)" -fill $CREAM -draw "$(star 1110 520 40)" \
     -fill $LILAC -draw "$(star 180 520 34)" -fill $ORANGE -draw "$(star 1020 860 44)" $1
