@@ -1,0 +1,85 @@
+{
+ "name": "preview_en",
+ "W": 886,
+ "H": 1920,
+ "out": "Captures/store/preview_ios_en.mp4",
+ "segments": [
+  {
+   "src": "Captures/raw/ios_run.mp4",
+   "ss": 5,
+   "dur": 4.0
+  },
+  {
+   "src": "Captures/raw/ios_run.mp4",
+   "ss": 13,
+   "dur": 3.0
+  },
+  {
+   "src": "Captures/raw/ios_run.mp4",
+   "ss": 24,
+   "dur": 2.0
+  },
+  {
+   "src": "Captures/raw/ios_run.mp4",
+   "ss": 37,
+   "dur": 3.0
+  },
+  {
+   "src": "Captures/raw/ios_run.mp4",
+   "ss": 50,
+   "dur": 1.5
+  },
+  {
+   "src": "Captures/raw/ios_run.mp4",
+   "ss": 56.3,
+   "dur": 2.8
+  },
+  {
+   "src": "Captures/raw/ios_run.mp4",
+   "ss": 112,
+   "dur": 4.0
+  },
+  {
+   "src": "Captures/raw/ios_run.mp4",
+   "ss": 186.3,
+   "dur": 2.7
+  },
+  {
+   "src": "Captures/raw/fail_run.mp4",
+   "ss": 27.6,
+   "dur": 2.6
+  },
+  {
+   "image": "Captures/work/endcards/end_ios.png",
+   "dur": 2.5
+  }
+ ],
+ "captions": [
+  {
+   "text": "HOLD TO|SPIN!",
+   "t0": 0.2,
+   "t1": 3.9
+  },
+  {
+   "text": "LAND ON|YOUR BUTT!",
+   "t0": 4.1,
+   "t1": 6.9
+  },
+  {
+   "text": "FLY|HIGHER!",
+   "t0": 9.1,
+   "t1": 11.9
+  },
+  {
+   "text": "REACH|SPACE!",
+   "t0": 16.5,
+   "t1": 20.1
+  },
+  {
+   "text": "DON'T LAND|ON YOUR HEAD!",
+   "t0": 23.1,
+   "t1": 25.6,
+   "y": 0.115
+  }
+ ]
+}

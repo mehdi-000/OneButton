@@ -1,0 +1,22 @@
+{"name":"clip1","W":1080,"H":1920,"fps":30,"out":"Captures/store/shorts_v3/clip1_einen_job.mp4",
+ "segments":[
+  {"src":"Captures/raw/v3_fail.mp4","ss":17.6,"dur":2.4,"shake":[1.7,0.3,14]},
+  {"src":"Captures/raw/v3_fail.mp4","ss":20.0,"dur":1.2,"freeze":true,"desat":0.6},
+  {"src":"Captures/raw/v3_fail.mp4","ss":15.6,"dur":0.9,"speed":4.0,"reverse":true,"mute":true},
+  {"src":"Captures/raw/v3_run.mp4","ss":7.5,"dur":7.5},
+  {"src":"Captures/raw/v3_run.mp4","ss":28.5,"dur":4.0,"fade":0.4},
+  {"src":"Captures/raw/v3_run.mp4","ss":43.0,"dur":8.4,"fade":0.4}],
+ "captions":[
+  {"text":"Er hatte|*EINEN* Job.","t0":0.05,"t1":2.4},
+  {"text":"Auf dem *PO*|landen.","t0":2.4,"t1":3.6},
+  {"text":"Nochmal.","t0":3.6,"t1":4.5},
+  {"text":"*HALTEN* = drehen","t0":4.7,"t1":7.0},
+  {"text":"... *LOSLASSEN!*","t0":7.3,"t1":8.5},
+  {"text":"*BUTT!*","t0":8.5,"t1":9.6,"ps":170},
+  {"text":"Jede Landung|bringt ihn *HÖHER.*","t0":9.9,"t1":11.9},
+  {"text":"Bis über die|*Wolken!*","t0":12.2,"t1":15.2},
+  {"text":"Jetzt der|*große* Fall...","t0":15.8,"t1":19.5},
+  {"text":"Kopf oder|*PO?*","t0":19.8,"t1":22.8}],
+ "music":{"file":"Assets/Sounds/Musik/CPD-Prot-V2-full.mp3","gain_db":-10,"sections":[[0,2.4,0],[4.5,22.8,0]]},
+ "sfx":[{"file":"tools/store/sfx/scratch.wav","at":2.4,"gain_db":-3},{"file":"tools/store/sfx/whoosh.wav","at":3.6,"gain_db":-4}],
+ "game_gain_db":2}

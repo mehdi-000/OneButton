@@ -1,0 +1,12 @@
+{"name":"clip3","W":1080,"H":1920,"fps":30,"out":"Captures/store/shorts_v3/clip3_anfaenger_vs_profi.mp4",
+ "segments":[
+  {"dur":12.0,"stack":[{"src":"Captures/raw/v3_noob.mp4","ss":0.1,"freeze_at":4.2},{"src":"Captures/raw/v3_pro.mp4","ss":3.0}]}],
+ "captions":[
+  {"text":"ANFÄNGER","t0":0.05,"t1":3.2,"y":0.14,"ps":105},
+  {"text":"*PROFI*","t0":0.25,"t1":3.2,"y":0.64,"ps":105},
+  {"text":"*BUTT!*","t0":3.3,"t1":4.5,"y":0.66,"ps":150},
+  {"text":"Upsi.","t0":4.6,"t1":9.8,"y":0.43,"ps":105},
+  {"text":"Weiter *HOCH!*","t0":5.4,"t1":9.8,"y":0.64,"ps":105},
+  {"text":"Und *DU?*","t0":10.1,"t1":12.0,"y":0.5,"ps":170}],
+ "music":{"file":"Assets/Sounds/Musik/CPD-Prot-V2-full.mp3","gain_db":-10,"sections":[[0,12.0,0]]},
+ "game_gain_db":1}

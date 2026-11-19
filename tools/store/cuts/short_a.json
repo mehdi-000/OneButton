@@ -1,0 +1,14 @@
+{"name":"short_a","W":1080,"H":1920,"out":"Captures/store/shorts/short1_one_button.mp4",
+ "segments":[
+  {"src":"Captures/raw/play_run.mp4","ss":5,"dur":4.0},
+  {"src":"Captures/raw/play_run.mp4","ss":16.5,"dur":2.5},
+  {"src":"Captures/raw/play_run.mp4","ss":46,"dur":2.0},
+  {"src":"Captures/raw/play_run.mp4","ss":55.3,"dur":2.5},
+  {"src":"Captures/raw/play_run.mp4","ss":114,"dur":4.0},
+  {"src":"Captures/raw/play_run.mp4","ss":134.5,"dur":7.5},
+  {"image":"Captures/work/endcards/end_916.png","dur":2.5}],
+ "captions":[
+  {"text":"ONE BUTTON.|HOLD TO SPIN.","t0":0.1,"t1":3.9,"y":0.15},
+  {"text":"LAND ON|YOUR BUTT.","t0":4.1,"t1":6.4,"y":0.15},
+  {"text":"ALL THE WAY|TO SPACE...","t0":11.1,"t1":14.9,"y":0.15},
+  {"text":"SO CLOSE.","t0":18.8,"t1":22.4,"y":0.15}]}

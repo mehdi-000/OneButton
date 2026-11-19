@@ -1,0 +1,10 @@
+{"name":"demo_ceiling","W":1080,"H":1920,"fps":30,"out":"Captures/store/demo_decken_pfanne.mp4",
+ "segments":[
+  {"src":"Captures/raw/demo_k.mp4","ss":17.0,"dur":33.0},
+  {"src":"Captures/raw/demo_p.mp4","ss":54.0,"dur":14.0,"fade":0.5}],
+ "captions":[
+  {"text":"Oben hängt|eine *PFANNE*","t0":0.3,"t1":4.0,"y":0.5,"ps":100},
+  {"text":"Mit dem *PO*|dagegen!","t0":6.0,"t1":10.0,"y":0.5,"ps":100},
+  {"text":"*5* Treffer|= Durchbruch","t0":14.0,"t1":18.0,"y":0.5,"ps":100},
+  {"text":"Nächste Stufe:|*ALIEN-KÜCHE*","t0":33.0,"t1":37.0,"y":0.62,"ps":100}],
+ "game_gain_db":0}

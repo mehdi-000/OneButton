@@ -1,0 +1,6 @@
+{"name":"short_b","W":1080,"H":1920,"out":"Captures/store/shorts/short2_so_close.mp4",
+ "segments":[{"src":"Captures/raw/play_run.mp4","ss":129,"dur":14.0}],
+ "captions":[
+  {"text":"934 METERS.|135 FLIPS.","t0":0.1,"t1":4.5,"y":0.15},
+  {"text":"ONE MORE|LANDING...","t0":4.6,"t1":8.0,"y":0.15},
+  {"text":"NOOOO!","t0":8.4,"t1":10.1,"y":0.15,"fill":"rgb(255,90,90)"}]}

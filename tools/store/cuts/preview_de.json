@@ -1,0 +1,85 @@
+{
+ "name": "preview_de",
+ "W": 886,
+ "H": 1920,
+ "out": "Captures/store/preview_ios_de.mp4",
+ "segments": [
+  {
+   "src": "Captures/raw/ios_run.mp4",
+   "ss": 5,
+   "dur": 4.0
+  },
+  {
+   "src": "Captures/raw/ios_run.mp4",
+   "ss": 13,
+   "dur": 3.0
+  },
+  {
+   "src": "Captures/raw/ios_run.mp4",
+   "ss": 24,
+   "dur": 2.0
+  },
+  {
+   "src": "Captures/raw/ios_run.mp4",
+   "ss": 37,
+   "dur": 3.0
+  },
+  {
+   "src": "Captures/raw/ios_run.mp4",
+   "ss": 50,
+   "dur": 1.5
+  },
+  {
+   "src": "Captures/raw/ios_run.mp4",
+   "ss": 56.3,
+   "dur": 2.8
+  },
+  {
+   "src": "Captures/raw/ios_run.mp4",
+   "ss": 112,
+   "dur": 4.0
+  },
+  {
+   "src": "Captures/raw/ios_run.mp4",
+   "ss": 186.3,
+   "dur": 2.7
+  },
+  {
+   "src": "Captures/raw/fail_run.mp4",
+   "ss": 27.6,
+   "dur": 2.6
+  },
+  {
+   "image": "Captures/work/endcards/end_ios_de.png",
+   "dur": 2.5
+  }
+ ],
+ "captions": [
+  {
+   "text": "HALTEN ZUM|DREHEN!",
+   "t0": 0.2,
+   "t1": 3.9
+  },
+  {
+   "text": "LANDE AUF|DEM PO!",
+   "t0": 4.1,
+   "t1": 6.9
+  },
+  {
+   "text": "FLIEG|H\u00d6HER!",
+   "t0": 9.1,
+   "t1": 11.9
+  },
+  {
+   "text": "AB INS|ALL!",
+   "t0": 16.5,
+   "t1": 20.1
+  },
+  {
+   "text": "NICHT AUF DEM|KOPF LANDEN!",
+   "t0": 23.1,
+   "t1": 25.6,
+   "y": 0.115
+  }
+ ]
+}
