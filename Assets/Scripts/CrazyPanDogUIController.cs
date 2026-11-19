@@ -339,6 +339,7 @@ public class CrazyPanDogUIController : MonoBehaviour
     {
         _baseFixedDelta = Time.fixedDeltaTime;
         _ui = GetComponent<UIDocument>();
+        UseOwnPanelSettings();
         EnsureWorldFlipComboUi();
 #if UNITY_IOS || UNITY_ANDROID
         // Phones default to 30 fps; vSyncCount is ignored there.
@@ -351,6 +352,7 @@ public class CrazyPanDogUIController : MonoBehaviour
     void OnEnable()
     {
         _instance = this;
+        _screenShape = -1;
         GameplayEventBus.TrampolineLanding += OnTrampolineLanding;
         GameplayEventBus.AirborneFlipProgress += OnAirborneFlipProgress;
         GameplayEventBus.TotalLifetimeFlipsChanged += OnTotalFlipsChanged;
@@ -711,6 +713,7 @@ public class CrazyPanDogUIController : MonoBehaviour
 
     void LateUpdate()
     {
+        ApplyScreenShape();
         ApplySafeArea();
         UpdateAltitude();
         UpdateLiveCounterPlacement();
@@ -859,6 +862,7 @@ public class CrazyPanDogUIController : MonoBehaviour
     {
         var ptr = UnityEngine.InputSystem.Pointer.current;
         if (ptr == null || !ptr.press.wasPressedThisFrame) return;
+        if (CameraFlyIn.SwallowsTaps) return;
 
         // Swallow the press that just closed an overlay so it doesn't bleed
         // through to "tap anywhere to start" on the same input cycle.
@@ -885,8 +889,20 @@ public class CrazyPanDogUIController : MonoBehaviour
             float nx = pos.x / Screen.width;
             float ny = pos.y / Screen.height; // Y=0 at bottom in Unity screen space
 
+            // On a wide screen the buttons sit in the corners with empty space between
+            // them, so the phone's screen-fraction zones would swallow clicks meant to
+            // start the run: there the buttons' own bounds decide.
+            bool wide = ScreenShape.Landscape;
+            if (wide)
+            {
+                if (HitButton(_btnOptions, pos)) { OnOptionsClicked(); return; }
+                if (HitButton(_btnLeaderboard, pos)) { OnLeaderboardClicked(); return; }
+                if (HitButton(_btnProfile, pos)) { OnPlayerClicked(); return; }
+            }
+            bool inBottomBar = !wide && ny < 0.12f;
+
             // Bottom bar: OPTIONS (left half) or SCORES (right half).
-            if (ny < 0.12f)
+            if (inBottomBar)
             {
                 if (nx < 0.5f) OnOptionsClicked();
                 else OnLeaderboardClicked();
@@ -894,7 +910,7 @@ public class CrazyPanDogUIController : MonoBehaviour
             }
 
             // Profile chip: top-right corner.
-            if (ny > 0.88f && nx > 0.6f)
+            if (!wide && ny > 0.88f && nx > 0.6f)
             {
                 OnPlayerClicked();
                 return;
@@ -1314,6 +1330,9 @@ public class CrazyPanDogUIController : MonoBehaviour
         }
         _maxDogsThisRun = 1;
         _lastFailAngle = float.NaN;
+        // The counter's side is remembered from wherever the title or the opening
+        // last had the dog (far left under the gull); every run starts it on the right.
+        _liveCounterSide = 1f;
 
         _runPerfectFlips = 0;
         _runPerfectStreak = 0;
@@ -2258,6 +2277,54 @@ public class CrazyPanDogUIController : MonoBehaviour
         PlayerPrefs.Save();
 
         return insertIdx < maxEntries ? insertIdx + 1 : 0;
+    }
+
+    // ───────── screen shape ─────────
+
+    static readonly Vector2Int PortraitPanelReference = new Vector2Int(450, 800);
+    const float PortraitPanelMatch = 0.5f;
+    // Panel units of height on a wide screen. The phone layout has 800; a monitor is read
+    // from further away and has the width to spare, so everything is drawn larger there.
+    const int LandscapePanelHeight = 620;
+    int _screenShape = -1;
+    PanelSettings _ownPanelSettings;
+
+    /// <summary>
+    /// The scale mode below is switched while the game runs. The panel settings are a
+    /// project asset, and changing that would write the wide-screen values into it in
+    /// the Editor, so the document gets a copy of its own. Documents created later
+    /// take their settings from this one and follow along.
+    /// </summary>
+    void UseOwnPanelSettings()
+    {
+        if (_ui == null || _ui.panelSettings == null || _ownPanelSettings != null) return;
+        _ownPanelSettings = Instantiate(_ui.panelSettings);
+        _ownPanelSettings.name = _ui.panelSettings.name + " (runtime)";
+        _ui.panelSettings = _ownPanelSettings;
+    }
+
+    void OnDestroy()
+    {
+        if (_ownPanelSettings != null) Destroy(_ownPanelSettings);
+    }
+
+    /// <summary>
+    /// The layout is built for a phone. On a wide screen the half-and-half scale match
+    /// leaves about 450 panel units of height and every stacked card overlaps itself.
+    /// Matching height there gives a fixed panel height and lets the width grow instead.
+    /// </summary>
+    void ApplyScreenShape()
+    {
+        int shape = ScreenShape.Landscape ? 1 : 0;
+        if (shape == _screenShape) return;
+        var root = _ui != null ? _ui.rootVisualElement : null;
+        if (root == null || _ownPanelSettings == null) return;
+        _screenShape = shape;
+        _ownPanelSettings.match = shape == 1 ? 1f : PortraitPanelMatch;
+        _ownPanelSettings.referenceResolution = shape == 1
+            ? new Vector2Int(PortraitPanelReference.x, LandscapePanelHeight)
+            : PortraitPanelReference;
+        root.EnableInClassList("landscape", shape == 1);
     }
 
     // ───────── safe area ─────────

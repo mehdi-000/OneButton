@@ -2709,3 +2709,35 @@
     height: 30px;
     margin: -15px 0 0 -15px;
 }
+
+/* ═══════════ LANDSCAPE (wide screens) ═══════════
+   The root gets .landscape while the screen is wider than tall. The panel is then
+   620 units high and as wide as the screen allows (about 1100 at 16:9). */
+
+/* The cheering people are sized as a share of the panel width, which on a phone
+   makes each a tall narrow box at the edge. On a wide screen the same share is a
+   broad box with the figure centred in it: they stood a third of the way in and
+   the alien sat on top of the girl. Here they get the phone's box in fixed units
+   and stand at the outer edges. */
+.landscape .cheering-person {
+    width: 250px;
+    height: 560px;
+}
+
+.landscape .cheering-person--man {
+    left: 1%;
+}
+
+.landscape .cheering-person--girl {
+    right: 0%;
+}
+
+/* The girl and the alien are both cut straight down their right side, so both
+   have to sit on the screen edge, one above the other. The alien is small enough
+   to fit between the score card in the corner and the top of the girl's hair. */
+.landscape .cheering-person--alien {
+    right: -1%;
+    bottom: 46%;
+    width: 130px;
+    height: 225px;
+}

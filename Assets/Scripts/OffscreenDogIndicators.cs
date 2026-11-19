@@ -21,6 +21,10 @@ public class OffscreenDogIndicators : MonoBehaviour
     [Tooltip("Horizontal distance between marker slots, as a fraction of the screen width. The slots form a tight centred block in lane order.")]
     [Range(0.1f, 0.3f)]
     [SerializeField] float slotSpacingFraction = 0.14f;
+    // Panel units between tab centres on a wide screen (a tab is 60 wide), and the
+    // panel height the UI uses there.
+    const float LandscapeSlotSpacing = 68f;
+    const float LandscapePanelHeight = 620f;
     [Tooltip("How far a marker glides toward the screen edge while a lens bubble sits on its slot — vertical, eased, no sideways jumping and no fading.")]
     [SerializeField] float lensDodgePixels = 26f;
 
@@ -152,6 +156,8 @@ public class OffscreenDogIndicators : MonoBehaviour
             }
         }
 
+        for (int i = 0; i < _dogs.Count; i++) s_tintOf[_dogs[i]] = _tints[i];
+
         // Retire markers whose dog is gone.
         foreach (var kv in _markers)
             if (kv.Key == null || kv.Key.HasFallen || !_dogs.Contains(kv.Key))
@@ -223,9 +229,33 @@ public class OffscreenDogIndicators : MonoBehaviour
         m.Root.AddToClassList("hidden");
     }
 
+    /// <summary>
+    /// Lets a split screen (the ceiling variant's two stages) say where the edge
+    /// is: return true to take over, with show = whether the dog needs a tab,
+    /// above = the tab hangs down from edgeScreenY (dog is above what is shown),
+    /// and the distance to print.
+    /// </summary>
+    /// <summary>The tint this dog's tab wears (white until the markers have seen him).</summary>
+    public static Color TintOf(PlayerController dog) => dog != null && s_tintOf.TryGetValue(dog, out var c) ? c : Color.white;
+    static readonly Dictionary<PlayerController, Color> s_tintOf = new Dictionary<PlayerController, Color>();
+    /// <summary>The dog's own close-up feed (the one the tabs show), or null.</summary>
+    public static RenderTexture CloseViewOf(PlayerController dog)
+    {
+        if (dog == null || dog.PlayerRoot == null) return null;
+        foreach (var cam in dog.PlayerRoot.GetComponentsInChildren<Camera>(true))
+            if (cam != null && cam.targetTexture != null) return cam.targetTexture;
+        return null;
+    }
+
+    public delegate bool EdgeOverride(PlayerController dog, out bool show, out bool above, out float edgeScreenY, out float gapMetres);
+    public static EdgeOverride Override;
+
     void UpdateMarker(PlayerController dog, Color tint)
     {
         var m = MarkerFor(dog);
+
+        // A dog shown large in a pan window (the ceiling variant) needs no tab.
+        if (MagnifiyingLens.CoveredDogs.Count > 0 && MagnifiyingLens.CoveredDogs.Contains(dog)) { Hide(m); return; }
 
         // Track the physics centre of mass, not the body transform — the body
         // wobbles around the sprite as the dog tumbles, which made the marker
@@ -234,28 +264,37 @@ public class OffscreenDogIndicators : MonoBehaviour
         Vector3 worldPos = rb != null ? (Vector3)rb.worldCenterOfMass : dog.transform.position;
 
         float screenH = Screen.height;
-        Vector3 sp = mainCamera.WorldToScreenPoint(worldPos);
-        if (sp.z < 0f) { Hide(m); return; }
+        bool above; float gapMetres, edgeY, insetPx;
+        if (Override != null && Override(dog, out bool show, out above, out edgeY, out gapMetres))
+        {
+            if (!show) { Hide(m); return; }
+            insetPx = 0f;
+        }
+        else
+        {
+            Vector3 sp = mainCamera.WorldToScreenPoint(worldPos);
+            if (sp.z < 0f) { Hide(m); return; }
 
-        float overshootPx = sp.y > screenH ? sp.y - screenH : (sp.y < 0f ? -sp.y : 0f);
+            float overshootPx = sp.y > screenH ? sp.y - screenH : (sp.y < 0f ? -sp.y : 0f);
 
-        // Two thresholds, not one: a dog drifting along the edge would otherwise
-        // switch its own marker on and off every few frames.
-        float threshold = m.Shown ? hideWithinPixels : showBeyondPixels;
-        if (overshootPx < threshold) { Hide(m); return; }
+            // Two thresholds, not one: a dog drifting along the edge would otherwise
+            // switch its own marker on and off every few frames.
+            float threshold = m.Shown ? hideWithinPixels : showBeyondPixels;
+            if (overshootPx < threshold) { Hide(m); return; }
 
-        float worldPerPixel = mainCamera.orthographicSize * 2f / Mathf.Max(1f, mainCamera.pixelHeight);
-        float gapMetres = overshootPx * worldPerPixel;
+            float worldPerPixel = mainCamera.orthographicSize * 2f / Mathf.Max(1f, mainCamera.pixelHeight);
+            gapMetres = overshootPx * worldPerPixel;
 
-        bool above = sp.y > screenH;
+            above = sp.y > screenH;
+            // The tab hangs from the very edge of the screen and reaches past the
+            // notch (or the home bar): its padding grows by the unsafe strip, so
+            // the content starts just below the notch while the tab itself is
+            // clearly glued to the top.
+            var safe = Screen.safeArea;
+            edgeY = above ? screenH : 0f;
+            insetPx = above ? screenH - safe.yMax : safe.yMin;
+        }
         m.Shown = true;
-        // The tab hangs from the very edge of the screen and reaches past the
-        // notch (or the home bar): its padding grows by the unsafe strip, so
-        // the content starts just below the notch while the tab itself is
-        // clearly glued to the top.
-        var safe = Screen.safeArea;
-        float edgeY = above ? screenH : 0f;
-        float insetPx = above ? screenH - safe.yMax : safe.yMin;
         m.ScreenY = edgeY;
         m.Root.RemoveFromClassList("hidden");
 
@@ -263,10 +302,16 @@ public class OffscreenDogIndicators : MonoBehaviour
         // markers should read as one glanceable row.
         int slot; int slotCount = Mathf.Max(1, _dogs.Count);
         if (!_slots.TryGetValue(dog, out slot)) slot = 0;
-        float spacing = Screen.width * slotSpacingFraction;
+        // On a wide screen the full width would spread the row until it no longer
+        // reads as one group: there the tabs sit shoulder to shoulder instead.
+        bool wide = ScreenShape.Landscape;
+        float spacing = wide
+            ? LandscapeSlotSpacing * Screen.height / LandscapePanelHeight
+            : Screen.width * slotSpacingFraction;
         // Centred a little left of the middle: the score card owns the top right.
+        // On a wide screen the card is far off in the corner, so dead centre.
         float targetX = Mathf.Clamp(
-            Screen.width * 0.42f + (slot - (slotCount - 1) * 0.5f) * spacing,
+            Screen.width * (wide ? 0.5f : 0.42f) + (slot - (slotCount - 1) * 0.5f) * spacing,
             edgeMarginPixels, Screen.width - edgeMarginPixels);
         float yPx = edgeY;
 

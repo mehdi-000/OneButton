@@ -67,3 +67,24 @@ public class CameraAspectFitter : MonoBehaviour
         return (float)Screen.width / Screen.height;
     }
 }
+
+/// <summary>
+/// Whether the game is showing on a screen wider than it is tall (a desktop window
+/// or monitor) instead of the phone-shaped screen it was laid out for.
+/// </summary>
+public static class ScreenShape
+{
+    public static float Aspect
+    {
+        get
+        {
+            // The rendering camera first: in the Editor Screen reports the Game view's
+            // backing window, not the chosen resolution.
+            var cam = Camera.main;
+            if (cam != null && cam.aspect > 0.0001f) return cam.aspect;
+            return Screen.height > 0 ? (float)Screen.width / Screen.height : 1f;
+        }
+    }
+
+    public static bool Landscape => Aspect > 1.05f;
+}
