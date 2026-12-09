@@ -569,6 +569,7 @@
     flex-direction: row;
     align-items: center;
     justify-content: center;
+    margin-top: 18px;
 }
 
 .player-avatar.skin-stage {
@@ -583,8 +584,8 @@
     position: absolute;
     left: 20%;
     right: 20%;
-    top: 9%;
-    bottom: 9%;
+    top: 12%;
+    bottom: 12%;
     -unity-background-scale-mode: scale-to-fit;
 }
 

@@ -2073,7 +2073,12 @@ public class CrazyPanDogUIController : MonoBehaviour
             bestScore = PlayerPrefs.GetInt($"LB_Score_{i}", 0);
             break;
         }
-        if (_playerBest != null) _playerBest.text = bestRank > 0 ? FormatScore(bestScore) : "\u2013";
+        if (_playerBest != null)
+        {
+            _playerBest.text = bestRank > 0 ? FormatScore(bestScore) : "\u2013";
+            // A third of the card fits five digits at the tile's size; longer scores step down.
+            _playerBest.style.fontSize = _playerBest.text.Length > 5 ? new StyleLength(20f) : new StyleLength(StyleKeyword.Null);
+        }
         if (_playerRank != null) _playerRank.text = bestRank > 0 ? $"#{bestRank}" : "\u2013";
         if (_playerRuns != null) _playerRuns.text = PlayerPrefs.GetInt("RunsFinished", 0).ToString();
         if (_playerNameLabel != null) _playerNameLabel.text = name;
