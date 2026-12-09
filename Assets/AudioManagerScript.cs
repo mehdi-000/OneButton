@@ -56,7 +56,8 @@ public class AudioManagerScript : MonoBehaviour
     int _lastLiveFlipFloor = -1;
 
     float _musicMutedUntil = -1f;
-    const float OpeningSoundDelay = 2.4f;
+    const float OpeningSoundDelay = 1.85f;
+    const float NewDogSoundDelay = 0.15f;
 
     // Airborne flip counts that earn a milestone sting, in ascending order.
     static readonly int[] MilestoneFlipCounts = { 5, 10, 20 };
@@ -167,7 +168,11 @@ public class AudioManagerScript : MonoBehaviour
     }
     void PlayLensMergeSFX() => PlayIfSet(lensMergeSFX);
     void PlayLensSplitSFX() => PlayIfSet(lensSplitSFX);
-    void PlayNewDogSFX(int _) => PlayIfSet(newDogSFX);
+    // The new dog drops into the challenger card this long after the unlock.
+    void PlayNewDogSFX(int _)
+    {
+        if (newDogSFX != null) newDogSFX.PlayDelayed(NewDogSoundDelay);
+    }
 
     static void PlayIfSet(AudioSource source)
     {

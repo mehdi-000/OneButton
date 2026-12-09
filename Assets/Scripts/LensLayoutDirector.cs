@@ -461,9 +461,7 @@ public class LensLayoutDirector : MonoBehaviour
                 centre.z = MagnifiyingLens.AnchorZ;
             }
 
-            becameOne |= deep && !wasDeep;
-            cameApart |= wasDeep && !deep;
-
+            float hostProgBefore = _active[host].FuseProgress;
             float progTarget = !fused ? 0f : (deep ? 1f : HoldAt);
             for (int k = 0; k < _group.Count; k++)
             {
@@ -475,6 +473,10 @@ public class LensLayoutDirector : MonoBehaviour
                     Time.deltaTime / Mathf.Max(0.05f, fuseOverSeconds));
             }
             float hostProg = _active[host].FuseProgress;
+            // Heard when it is seen: the bubbles become one, or two again, as the
+            // clock crosses the impact, which trails the latch by up to a third of a second.
+            becameOne |= hostProgBefore < ImpactAt && hostProg >= ImpactAt;
+            cameApart |= hostProgBefore >= ImpactAt && hostProg < ImpactAt;
 
             // Which members are FOLDED into the fused bubble right now —
             // decided from where the bubbles actually ARE, not from the clock.
