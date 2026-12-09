@@ -84,6 +84,7 @@ public class CameraFlyIn : MonoBehaviour
         }
         if (_variant == 3 && _dogRb != null) BeginGull();
         s_holdsTaps = true;
+        GameplayEventBus.RaiseOpeningStarted();
     }
 
     // ── 3 Möwe ────────────────────────────────────────────────────────────────

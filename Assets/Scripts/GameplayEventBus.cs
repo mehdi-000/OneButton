@@ -17,6 +17,9 @@ public static class GameplayEventBus
     public static event Action<int> PartnersUnlocked;
     public static event Action GameWon;
     public static event Action EndCreditsStarted;
+    public static event Action OpeningStarted;
+    public static event Action LensesMerged;
+    public static event Action LensesSplit;
 
     // Per-run stats (reset on TransitionToGame in the UI controller).
     public static int RunFlips;
@@ -106,6 +109,15 @@ public static class GameplayEventBus
 
     public static void RaiseEndCreditsStarted() =>
         EndCreditsStarted?.Invoke();
+
+    public static void RaiseOpeningStarted() =>
+        OpeningStarted?.Invoke();
+
+    public static void RaiseLensesMerged() =>
+        LensesMerged?.Invoke();
+
+    public static void RaiseLensesSplit() =>
+        LensesSplit?.Invoke();
 
     public static void ResetRunStats()
     {

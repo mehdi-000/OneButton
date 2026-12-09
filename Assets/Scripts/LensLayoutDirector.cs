@@ -345,6 +345,7 @@ public class LensLayoutDirector : MonoBehaviour
         for (int i = 0; i < n; i++) groupCount = Mathf.Max(groupCount, _groupId[i] + 1);
 
         float rim = 0f, rimZ = 0f;
+        bool becameOne = false, cameApart = false;
 
         for (int g = 0; g < groupCount; g++)
         {
@@ -459,6 +460,9 @@ public class LensLayoutDirector : MonoBehaviour
                 centre /= _group.Count;
                 centre.z = MagnifiyingLens.AnchorZ;
             }
+
+            becameOne |= deep && !wasDeep;
+            cameApart |= wasDeep && !deep;
 
             float progTarget = !fused ? 0f : (deep ? 1f : HoldAt);
             for (int k = 0; k < _group.Count; k++)
@@ -709,6 +713,9 @@ public class LensLayoutDirector : MonoBehaviour
         }
 
         _outline.EndFrame(rim, rimZ);
+
+        if (becameOne) GameplayEventBus.RaiseLensesMerged();
+        if (cameApart) GameplayEventBus.RaiseLensesSplit();
     }
 
     /// <summary>

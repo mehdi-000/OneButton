@@ -23,6 +23,10 @@ public class AudioManagerScript : MonoBehaviour
     [SerializeField] AudioSource[] cheerSound;
     [SerializeField] AudioSource[] milestoneSFX;
     [SerializeField] AudioSource gameWonSFX;
+    [SerializeField] AudioSource openingSFX;
+    [SerializeField] AudioSource lensMergeSFX;
+    [SerializeField] AudioSource lensSplitSFX;
+    [SerializeField] AudioSource newDogSFX;
 
     [Header("Sound Volume")]
     [SerializeField]
@@ -110,6 +114,10 @@ public class AudioManagerScript : MonoBehaviour
         GameplayEventBus.AirborneFlipProgress += OnAirborneFlipProgress;
         GameplayEventBus.GameWon += PlayGameWonSFX;
         GameplayEventBus.EndCreditsStarted += StopMusic;
+        GameplayEventBus.OpeningStarted += PlayOpeningSFX;
+        GameplayEventBus.LensesMerged += PlayLensMergeSFX;
+        GameplayEventBus.LensesSplit += PlayLensSplitSFX;
+        GameplayEventBus.PartnersUnlocked += PlayNewDogSFX;
     }
 
     void OnDisable()
@@ -118,11 +126,25 @@ public class AudioManagerScript : MonoBehaviour
         GameplayEventBus.AirborneFlipProgress -= OnAirborneFlipProgress;
         GameplayEventBus.GameWon -= PlayGameWonSFX;
         GameplayEventBus.EndCreditsStarted -= StopMusic;
+        GameplayEventBus.OpeningStarted -= PlayOpeningSFX;
+        GameplayEventBus.LensesMerged -= PlayLensMergeSFX;
+        GameplayEventBus.LensesSplit -= PlayLensSplitSFX;
+        GameplayEventBus.PartnersUnlocked -= PlayNewDogSFX;
     }
 
     void PlayGameWonSFX()
     {
         gameWonSFX.Play();
+    }
+
+    void PlayOpeningSFX() => PlayIfSet(openingSFX);
+    void PlayLensMergeSFX() => PlayIfSet(lensMergeSFX);
+    void PlayLensSplitSFX() => PlayIfSet(lensSplitSFX);
+    void PlayNewDogSFX(int _) => PlayIfSet(newDogSFX);
+
+    static void PlayIfSet(AudioSource source)
+    {
+        if (source != null) source.Play();
     }
 
     void StopMusic()
