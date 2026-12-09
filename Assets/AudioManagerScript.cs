@@ -56,6 +56,7 @@ public class AudioManagerScript : MonoBehaviour
     int _lastLiveFlipFloor = -1;
 
     float _musicMutedUntil = -1f;
+    const float OpeningSoundDelay = 0.85f;
 
     // Airborne flip counts that earn a milestone sting, in ascending order.
     static readonly int[] MilestoneFlipCounts = { 5, 10, 20 };
@@ -142,9 +143,11 @@ public class AudioManagerScript : MonoBehaviour
     void PlayOpeningSFX()
     {
         if (openingSFX == null || openingSFX.clip == null) return;
-        openingSFX.Play();
+        // Started this late, the track's quiet bar ends as the dog lands in the
+        // pan and its peak meets the logo (measured on the gull opening).
+        openingSFX.PlayDelayed(OpeningSoundDelay);
         // Unscaled: the opening slows time almost to a stop while the logo builds.
-        _musicMutedUntil = Time.unscaledTime + openingSFX.clip.length;
+        _musicMutedUntil = Time.unscaledTime + OpeningSoundDelay + openingSFX.clip.length;
         SetMusicMuted(true);
     }
 
