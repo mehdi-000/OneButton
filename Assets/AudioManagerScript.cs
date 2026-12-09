@@ -55,6 +55,8 @@ public class AudioManagerScript : MonoBehaviour
 
     int _lastLiveFlipFloor = -1;
 
+    float _musicMutedUntil = -1f;
+
     // Airborne flip counts that earn a milestone sting, in ascending order.
     static readonly int[] MilestoneFlipCounts = { 5, 10, 20 };
 
@@ -137,7 +139,29 @@ public class AudioManagerScript : MonoBehaviour
         gameWonSFX.Play();
     }
 
-    void PlayOpeningSFX() => PlayIfSet(openingSFX);
+    void PlayOpeningSFX()
+    {
+        if (openingSFX == null || openingSFX.clip == null) return;
+        openingSFX.Play();
+        // Unscaled: the opening slows time almost to a stop while the logo builds.
+        _musicMutedUntil = Time.unscaledTime + openingSFX.clip.length;
+        SetMusicMuted(true);
+    }
+
+    void Update()
+    {
+        if (_musicMutedUntil < 0f || Time.unscaledTime < _musicMutedUntil) return;
+        _musicMutedUntil = -1f;
+        SetMusicMuted(false);
+    }
+
+    // Muted rather than stopped, so the layer keeps its place and comes back
+    // mid-track instead of restarting once the intro is over.
+    void SetMusicMuted(bool muted)
+    {
+        foreach (var layer in musicLayers)
+            if (layer != null) layer.mute = muted;
+    }
     void PlayLensMergeSFX() => PlayIfSet(lensMergeSFX);
     void PlayLensSplitSFX() => PlayIfSet(lensSplitSFX);
     void PlayNewDogSFX(int _) => PlayIfSet(newDogSFX);
