@@ -565,6 +565,53 @@
     background-position-y: 30%;
 }
 
+.skin-picker-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+}
+
+.player-avatar.skin-stage {
+    width: 132px;
+    height: 132px;
+    border-radius: 66px;
+    margin: 0 12px;
+    background-image: none;
+}
+
+.skin-stage-dog {
+    position: absolute;
+    left: 20%;
+    right: 20%;
+    top: 9%;
+    bottom: 9%;
+    -unity-background-scale-mode: scale-to-fit;
+}
+
+.skin-arrow {
+    width: 40px;
+    height: 40px;
+    margin: 0;
+    padding: 0;
+    background-color: var(--sticker-orange);
+    border-width: 3px;
+    border-color: var(--sticker-ink);
+    border-radius: 20px;
+}
+
+.skin-arrow:active {
+    scale: 0.92 0.92;
+}
+
+.skin-name {
+    align-self: center;
+    margin: 6px 0 0 0;
+    padding: 0;
+    font-size: 18px;
+    color: var(--sticker-ink);
+    -unity-text-align: middle-center;
+}
+
 .player-name-row {
     flex-direction: row;
     align-items: center;

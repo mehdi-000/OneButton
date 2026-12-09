@@ -273,7 +273,6 @@ public class CeilingStages : MonoBehaviour
         GameplayEventBus.TrampolineLanding += OnPanLanding;
         _zoom = FindAnyObjectByType<CameraHeightZoom>();
         if (GetComponent<SplitStages>() == null) gameObject.AddComponent<SplitStages>();
-        if (GetComponent<CeilingModeToggle>() == null) gameObject.AddComponent<CeilingModeToggle>();
 
         // The opening: asleep on the shelf, not dropped by the gull.
         var shelf = string.IsNullOrEmpty(openingShelf) ? null : GameObject.Find(openingShelf);

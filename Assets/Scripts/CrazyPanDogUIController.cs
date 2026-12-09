@@ -139,6 +139,8 @@ public class CrazyPanDogUIController : MonoBehaviour
     VisualElement _optionsOverlay;
     VisualElement _leaderboardOverlay;
     VisualElement _playerOverlay;
+    SkinPicker _skinPicker;
+    VisualElement _skinPickerCard;
     Button _btnPlayerClose, _btnPlayerX, _btnPlayerEdit, _btnOptionsX, _btnScoresX, _btnTutorial;
     Label _playerBest, _playerRank, _playerRuns, _playerNameLabel;
     Slider _sliderSound;
@@ -388,6 +390,8 @@ public class CrazyPanDogUIController : MonoBehaviour
             cameraHeightZoom = FindAnyObjectByType<CameraHeightZoom>();
         if (playerController == null)
             playerController = FindAnyObjectByType<PlayerController>();
+        if (FindAnyObjectByType<DogSkins>() == null)
+            gameObject.AddComponent<DogSkins>();
         CacheAllRefs();
     }
 
@@ -2035,6 +2039,15 @@ public class CrazyPanDogUIController : MonoBehaviour
     void OnPlayerClicked()
     {
         RefreshPlayerStats();
+        // The tree is rebuilt when the screen shape changes; a picker built on
+        // the old card would be talking to elements nobody sees.
+        if (_skinPickerCard != _playerOverlay && _playerOverlay != null)
+        {
+            var avatar = _playerOverlay.Q<VisualElement>(className: "player-avatar");
+            _skinPicker = avatar != null ? new SkinPicker(avatar, DogBodySprite) : null;
+            _skinPickerCard = _playerOverlay;
+        }
+        _skinPicker?.Refresh();
         OpenOverlay(_playerOverlay);
     }
 
@@ -4838,10 +4851,10 @@ public class CrazyPanDogUIController : MonoBehaviour
         if (_gameOverAngleSafe != null)
             _gameOverAngleSafe.text = "BUTT FIRST";
 
-        var sprite = DogBodySprite();
+        var body = DogBodySprite();
+        var skin = DogSkins.Load(DogSkins.Selected);
         foreach (var dog in new[] { _gameOverDogYou, _gameOverDogRight })
-            if (dog != null && sprite != null)
-                dog.style.backgroundImage = new StyleBackground(sprite);
+            DogSkinView.Show(dog, body, skin);
         // Unity's z angle turns counter-clockwise, UI Toolkit's rotate clockwise.
         if (_gameOverDogYou != null) _gameOverDogYou.style.rotate = new Rotate(-angle);
 
@@ -4850,13 +4863,15 @@ public class CrazyPanDogUIController : MonoBehaviour
 
     Sprite DogBodySprite()
     {
+        if (playerController == null) return null;
         // The body is the largest sprite on the dog; the title show's copies
-        // and the rim are children with a prefix and never larger.
+        // and the rim are children with a prefix and never larger. The skin is
+        // drawn on a full canvas and would win, so it is left out.
         SpriteRenderer best = null;
         float bestArea = 0f;
         foreach (var sr in playerController.GetComponentsInChildren<SpriteRenderer>(true))
         {
-            if (sr.sprite == null || sr.name.StartsWith("butt-show-")) continue;
+            if (sr.sprite == null || sr.name.StartsWith("butt-show-") || sr.name == "Skin") continue;
             float a = sr.sprite.rect.width * sr.sprite.rect.height;
             if (a > bestArea) { bestArea = a; best = sr; }
         }
