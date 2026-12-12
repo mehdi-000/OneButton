@@ -140,6 +140,8 @@ public class CrazyPanDogUIController : MonoBehaviour
     VisualElement _leaderboardOverlay;
     VisualElement _playerOverlay;
     SkinPicker _skinPicker;
+    UILocalizer _localizer;
+    RunJuiceOverlay _runJuice;
     VisualElement _skinPickerCard;
     Button _btnPlayerClose, _btnPlayerX, _btnPlayerEdit, _btnOptionsX, _btnScoresX, _btnTutorial;
     Label _playerBest, _playerRank, _playerRuns, _playerNameLabel;
@@ -378,6 +380,10 @@ public class CrazyPanDogUIController : MonoBehaviour
         GameplayEventBus.PerfectLanding -= OnPerfectLandingForRun;
 
         UnbindButtons();
+        _localizer?.Dispose();
+        _localizer = null;
+        _skinPicker?.Dispose();
+        _skinPicker = null;
         ReleaseIntroTimeScale();
         InputBlocked = false;
         _pauseBlocksInput = false;
@@ -673,10 +679,10 @@ public class CrazyPanDogUIController : MonoBehaviour
         {
             _pauseOverlay = new VisualElement { pickingMode = PickingMode.Ignore };
             _pauseOverlay.AddToClassList("overlay");
-            var title = new Label("PAUSED") { pickingMode = PickingMode.Ignore };
+            var title = new Label(Loc.Get("guide_paused")) { pickingMode = PickingMode.Ignore };
             title.AddToClassList("overlay-title");
             _pauseOverlay.Add(title);
-            var hint = new Label("TAP TO RESUME") { pickingMode = PickingMode.Ignore };
+            var hint = new Label(Loc.Get("pause_resume")) { pickingMode = PickingMode.Ignore };
             hint.AddToClassList("overlay-close-label");
             _pauseOverlay.Add(hint);
         }
@@ -956,7 +962,10 @@ public class CrazyPanDogUIController : MonoBehaviour
         _startBottomBar = root.Q<VisualElement>(className: "start-bottom-bar");
         _playPrompt = root.Q<VisualElement>("play-prompt");
         var promptText = root.Q<Label>("play-prompt-text");
-        if (promptText != null) promptText.text = Application.isMobilePlatform ? "HOLD TO SPIN" : "HOLD SPACE TO SPIN";
+        if (promptText != null) promptText.text = Application.isMobilePlatform ? Loc.Get("prompt_hold_mobile") : Loc.Get("prompt_hold_desktop");
+        if (_localizer == null) _localizer = new UILocalizer(root, RefreshSoundUI);
+        if (_runJuice == null) _runJuice = GetComponent<RunJuiceOverlay>() ?? gameObject.AddComponent<RunJuiceOverlay>();
+        _runJuice.Attach(root);
         _btnProfile = root.Q<Button>("btn-profile");
         _labelProfileName = root.Q<Label>("label-profile-name");
         _btnOptions = root.Q<Button>("btn-options");
@@ -1480,7 +1489,7 @@ public class CrazyPanDogUIController : MonoBehaviour
                 ? Mathf.Abs(Mathf.RoundToInt(_lastFailAngle))
                 : (playerController != null
                     ? Mathf.Abs(Mathf.RoundToInt(playerController.LandingAngleDegreesFromUpright)) : 0);
-            failFlash.text = failAngle > 0 ? $"OUCH!\n{failAngle}\u00b0" : "OUCH!";
+            failFlash.text = failAngle > 0 ? Loc.Format("callout_ouch_angle", failAngle) : Loc.Get("callout_ouch");
             failFlash.RemoveFromClassList("hidden");
             flashAnim = StartCoroutine(AnimateFailFlash(failFlash, delay));
         }
@@ -1495,7 +1504,7 @@ public class CrazyPanDogUIController : MonoBehaviour
             ? PercentFromHeight(peak)            // finite mode: display % of goal
             : _runScore;
         if (!useFiniteEndMode && _gameOverScoreSub != null)
-            _gameOverScoreSub.text = "SCORE";
+            _gameOverScoreSub.text = Loc.Get("go_score");
 
         // The score is the headline and the leaderboard entry; the height sits
         // in a tile beside the rank.
@@ -1503,14 +1512,14 @@ public class CrazyPanDogUIController : MonoBehaviour
             _gameOverHeightValue.text = $"{peak:F1} m";
         int rank = useFiniteEndMode ? 0 : SaveScoreToLeaderboard(runScore);
         if (!useFiniteEndMode && _gameOverScoreSub != null)
-            _gameOverScoreSub.text = rank == 1 && runScore > 0 ? "SCORE \u00b7 NEW BEST!" : "SCORE";
+            _gameOverScoreSub.text = rank == 1 && runScore > 0 ? Loc.Get("go_score_new_best") : Loc.Get("go_score");
         string playerName = SanitisePlayerName(PlayerPrefs.GetString("PlayerName", "Player"));
 
         if (useFiniteEndMode)
         {
             if (_gameOverLeaderboardList != null)
                 _gameOverLeaderboardList.AddToClassList("hidden");
-            if (_gameOverScoreSub != null) _gameOverScoreSub.text = "PROGRESS";
+            if (_gameOverScoreSub != null) _gameOverScoreSub.text = Loc.Get("go_progress");
             HideElement(_gameOverExtraStats);
             if (_endNewBest != null) HideElement(_endNewBest);
             if (_gameOverTimeValue != null) _gameOverTimeValue.text = FormatRunTime(runTime);
@@ -1984,7 +1993,7 @@ public class CrazyPanDogUIController : MonoBehaviour
         bool muted = AudioManagerScript.Muted;
         _soundRow?.EnableInClassList("sound-muted", muted);
         if (_labelSoundPct != null)
-            _labelSoundPct.text = muted ? "OFF" : Mathf.RoundToInt(_sliderSound != null ? _sliderSound.value : 0f).ToString();
+            _labelSoundPct.text = muted ? Loc.Get("options_sound_off") : Mathf.RoundToInt(_sliderSound != null ? _sliderSound.value : 0f).ToString();
         _btnSoundToggle?.MarkDirtyRepaint();
     }
 
@@ -3755,7 +3764,7 @@ public class CrazyPanDogUIController : MonoBehaviour
         slip.Add(value);
         if (perfect)
         {
-            var sub = new Label("PERFECT \u00d72") { pickingMode = PickingMode.Ignore };
+            var sub = new Label(Loc.Get("callout_perfect_x2")) { pickingMode = PickingMode.Ignore };
             sub.AddToClassList("landing-slip-sub");
             slip.Add(sub);
         }
@@ -4852,9 +4861,9 @@ public class CrazyPanDogUIController : MonoBehaviour
             : _lastFailAngle;
 
         if (_gameOverAngleValue != null)
-            _gameOverAngleValue.text = $"YOU {Mathf.RoundToInt(Mathf.Abs(angle))}\u00b0";
+            _gameOverAngleValue.text = Loc.Format("go_you_angle", Mathf.RoundToInt(Mathf.Abs(angle)));
         if (_gameOverAngleSafe != null)
-            _gameOverAngleSafe.text = "BUTT FIRST";
+            _gameOverAngleSafe.text = Loc.Get("go_butt_first");
 
         var body = DogBodySprite();
         var skin = DogSkins.Load(DogSkins.Selected);
@@ -4901,8 +4910,8 @@ public class CrazyPanDogUIController : MonoBehaviour
         }
         bool fewSpins = _runCleanLandings == 0 || _runLandedFlips < _runCleanLandings;
         _gameOverTip.text = fewSpins
-            ? "Land butt first to bounce back up.\nMore spins = higher bounce."
-            : "Land butt first to bounce back up.";
+            ? Loc.Get("go_tip_few_spins")
+            : Loc.Get("go_tip_angle");
         ShowElement(_gameOverTip);
     }
 

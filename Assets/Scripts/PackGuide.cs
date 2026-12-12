@@ -48,7 +48,7 @@ public class PackGuide : MonoBehaviour
         _wasHeld = true;
         _spun = false;
         _step = Step.First;
-        Show("A second dog! Hold: your thumb spins <b>both</b> at once. Try it!", "PAUSED");
+        Show(Loc.Get("guide_pack_1"), Loc.Get("guide_paused"));
     }
 
     void OnDisable()
@@ -104,7 +104,7 @@ public class PackGuide : MonoBehaviour
                 {
                     _step = Step.Second;
                     _wasHeld = true;
-                    Show("Land <b>both</b> butt first. If one crashes, the run is over. Every dog <b>doubles</b> your points! Tap to go.", "PAUSED");
+                    Show(Loc.Get("guide_pack_2"), Loc.Get("guide_paused"));
                 }
                 break;
             case Step.Second:
@@ -116,7 +116,7 @@ public class PackGuide : MonoBehaviour
                     Time.timeScale = SlowMoScale;
                     PlayerPrefs.SetInt(DonePref, 1);
                     PlayerPrefs.Save();
-                    Show("Hold to spin them together. Go!", "");
+                    Show(Loc.Get("guide_pack_go"), "");
                 }
                 break;
             case Step.Go:
@@ -168,7 +168,7 @@ public class PackGuide : MonoBehaviour
         _box.Add(Make<VisualElement>("guide-box-tape"));
         _box.Add(Make<VisualElement>("guide-box-portrait"));
         var name = Make<Label>("guide-box-name");
-        name.text = "GULL";
+        name.text = Loc.Get("guide_gull");
         _box.Add(name);
         _text = Make<Label>("guide-box-text");
         _box.Add(_text);

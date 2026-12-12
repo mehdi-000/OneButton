@@ -6,20 +6,20 @@ using UnityEngine.UIElements;
 /// The skin choice on the player card: the dog in the avatar circle wearing
 /// the chosen skin, arrows either side, swipe or tap to change. Every change
 /// spins the dog once round and pops him, with the new skin already on.
-/// The choice goes straight to <see cref="DogSkins.Selected"/>.
+/// Unlocked skins go straight to <see cref="DogSkins.Selected"/>; locked skins
+/// can still be previewed along with their milestone unlock hint.
 /// </summary>
-public sealed class SkinPicker
+public sealed class SkinPicker : IDisposable
 {
     static readonly Color Ink = new Color32(59, 33, 96, 255);
+    static readonly Color MutedInk = new Color32(138, 111, 168, 255);
     const float SwipeMinPx = 30f;
     const long SpinMs = 380;
-
-    static readonly string[] Options = { "", "Skin_Hut", "Skin_Schleifi", "Skin_Clown", "Skin_Hose1", "Skin_Hose2" };
-    static readonly string[] Names = { "CLASSIC", "HAT", "BOW TIE", "CLOWN", "SHORTS", "OVERALLS" };
 
     readonly Func<Sprite> _body;
     readonly VisualElement _dog;
     readonly Label _name;
+    readonly Label _hint;
     int _index;
     float _pressX = float.NaN;
 
@@ -45,7 +45,17 @@ public sealed class SkinPicker
 
         _name = new Label { pickingMode = PickingMode.Ignore };
         _name.AddToClassList("skin-name");
-        card.Insert(card.IndexOf(row) + 1, _name);
+        int nameIdx = card.IndexOf(row) + 1;
+        card.Insert(nameIdx, _name);
+
+        _hint = new Label { pickingMode = PickingMode.Ignore };
+        _hint.style.fontSize = 13;
+        _hint.style.color = MutedInk;
+        _hint.style.unityTextAlign = TextAnchor.MiddleCenter;
+        _hint.style.marginTop = 0;
+        _hint.style.marginBottom = 4;
+        _hint.style.display = DisplayStyle.None;
+        card.Insert(nameIdx + 1, _hint);
 
         avatar.RegisterCallback<PointerDownEvent>(e =>
         {
@@ -61,28 +71,58 @@ public sealed class SkinPicker
             Step(Mathf.Abs(dx) < SwipeMinPx ? 1 : dx < 0f ? 1 : -1);
         });
 
+        Loc.Changed += Show;
         Refresh();
+    }
+
+    public void Dispose()
+    {
+        Loc.Changed -= Show;
     }
 
     /// <summary>Show the stored choice; called when the card opens.</summary>
     public void Refresh()
     {
-        _index = Mathf.Max(0, Array.IndexOf(Options, DogSkins.Selected));
+        string selected = DogSkins.Selected;
+        _index = 0;
+        for (int i = 0; i < SkinUnlocks.All.Length; i++)
+        {
+            if (SkinUnlocks.All[i].Id == selected)
+            {
+                _index = i;
+                break;
+            }
+        }
         Show();
     }
 
     void Step(int dir)
     {
-        _index = (_index + dir + Options.Length) % Options.Length;
-        DogSkins.Selected = Options[_index];
+        int count = SkinUnlocks.All.Length;
+        _index = (_index + dir + count) % count;
+        var def = SkinUnlocks.All[_index];
+        if (SkinUnlocks.IsUnlocked(def.Id))
+            DogSkins.Selected = def.Id;
         Show();
         Spin(dir);
     }
 
     void Show()
     {
-        DogSkinView.Show(_dog, _body(), DogSkins.Load(Options[_index]));
-        _name.text = Names[_index];
+        var def = SkinUnlocks.All[_index];
+        bool unlocked = SkinUnlocks.IsUnlocked(def.Id);
+        DogSkinView.Show(_dog, _body(), DogSkins.Load(def.Id));
+        _dog.style.opacity = unlocked ? 1f : 0.55f;
+        _name.text = unlocked ? def.DisplayName : "\U0001F512 " + def.DisplayName;
+        if (unlocked || string.IsNullOrEmpty(def.UnlockHint))
+        {
+            _hint.style.display = DisplayStyle.None;
+        }
+        else
+        {
+            _hint.text = Loc.Format("unlock_locked", def.UnlockHint);
+            _hint.style.display = DisplayStyle.Flex;
+        }
     }
 
     void Spin(int dir)

@@ -95,8 +95,8 @@ public class FirstJumpGuide : MonoBehaviour
                 {
                     _step = Step.WaitHold;
                     SetTime(0f);
-                    Show(_jump == 1 ? "Hold the screen to spin the dog."
-                                    : "This time hold <b>longer</b>. More spins, higher jump!", "PAUSED");
+                    Show(_jump == 1 ? Loc.Get("guide_j1_hold")
+                                    : Loc.Get("guide_j2_hold"), Loc.Get("guide_paused"));
                 }
                 break;
             case Step.WaitHold:
@@ -104,7 +104,7 @@ public class FirstJumpGuide : MonoBehaviour
                 {
                     _step = Step.Spinning;
                     SetTime(SlowScale);
-                    Show(_jump == 1 ? "Keep holding…" : "Keep holding… count the spins!", "SLOW MOTION");
+                    Show(_jump == 1 ? Loc.Get("guide_j1_keep") : Loc.Get("guide_j2_keep"), Loc.Get("guide_slowmo"));
                 }
                 break;
             case Step.Spinning:
@@ -113,15 +113,15 @@ public class FirstJumpGuide : MonoBehaviour
                     // Let go too early: stop again and ask for the hold.
                     _step = Step.WaitHold;
                     SetTime(0f);
-                    Show("Hold to keep spinning.", "PAUSED");
+                    Show(Loc.Get("guide_keep_spin"), Loc.Get("guide_paused"));
                 }
                 else if (flips >= spinsWanted && Mathf.Abs(angle) < UprightWindow)
                 {
                     _step = Step.WaitRelease;
                     SetTime(0f);
                     _rb.SetRotation(Mathf.Round(_rb.rotation / 360f) * 360f);
-                    Show(_jump == 1 ? "One spin! Now <b>let go</b> to land butt first."
-                                    : "Three spins! <b>Let go</b>.", "PAUSED");
+                    Show(_jump == 1 ? Loc.Get("guide_j1_release")
+                                    : Loc.Get("guide_j2_release"), Loc.Get("guide_paused"));
                 }
                 break;
             case Step.WaitRelease:
@@ -297,14 +297,14 @@ public class FirstJumpGuide : MonoBehaviour
         _box.Add(Make<VisualElement>("guide-box-tape"));
         _box.Add(Make<VisualElement>("guide-box-portrait"));
         var name = Make<Label>("guide-box-name");
-        name.text = "GULL";
+        name.text = Loc.Get("guide_gull");
         _box.Add(name);
         _text = Make<Label>("guide-box-text");
         _box.Add(_text);
         _root.Add(_box);
 
         _letGo = Make<Label>("guide-letgo");
-        _letGo.text = "LET GO!";
+        _letGo.text = Loc.Get("guide_let_go");
         _letGo.style.display = DisplayStyle.None;
         _root.Add(_letGo);
 
