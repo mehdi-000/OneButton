@@ -1620,6 +1620,10 @@ MonoBehaviour:
   expandSpeed: 1.5
   contractSpeed: 0.55
   positionSmoothSpeed: 4.5
+  landscapeBaseOrthoSize: 7
+  landscapeLandingDogHeadroom: 10
+  landscapePackAltitudeInfluence: 0.6
+  landscapeExpandSpeed: 2.4
 --- !u!114 &1023827555
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -2988,6 +2992,9 @@ MonoBehaviour:
   hitStopSeconds: 0.08
   hitShake: 0.6
   ceilingCrackStages: []
+  drawnCeiling: 1
+  ceilingBandHalfWidth: 240
+  ceilingPieceCount: 18
   panKick: 1.2
   panTiltPerHit: 7
   realPanScale: 1.8
@@ -3033,7 +3040,7 @@ MonoBehaviour:
   - 150
   - 700
   gentleCeilings:
-  - 66
+  - 56
   - 350
   - 800
   logLaunches: 1

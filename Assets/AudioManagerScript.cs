@@ -56,7 +56,7 @@ public class AudioManagerScript : MonoBehaviour
     int _lastLiveFlipFloor = -1;
 
     float _musicMutedUntil = -1f;
-    const float OpeningSoundDelay = 1.85f;
+    const float OpeningSoundDelay = 3.2f;
     const float NewDogSoundDelay = 0.15f;
 
     // Airborne flip counts that earn a milestone sting, in ascending order.

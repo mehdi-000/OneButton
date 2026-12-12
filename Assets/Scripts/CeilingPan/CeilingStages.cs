@@ -65,6 +65,12 @@ public class CeilingStages : MonoBehaviour
     [SerializeField] float hitShake = 0.6f;
     [Tooltip("Drawn crack stages for the first ceiling, one per hit: the first hit shows element 0. Empty until the art exists.")]
     [SerializeField] Sprite[] ceilingCrackStages = new Sprite[0];
+    [Tooltip("The first ceiling is drawn: a band across the whole width (Resources/Ceiling) instead of a pan, cracking with each hit and shattering into pieces at the breakthrough. Off = the mirrored kitchen pan.")]
+    [SerializeField] bool drawnCeiling = true;
+    [Tooltip("How far the drawn ceiling reaches either side of the pans, world units (a wide screen may look 215 either way).")]
+    [SerializeField] float ceilingBandHalfWidth = 240f;
+    [Tooltip("Pieces the drawn ceiling bursts into at the breakthrough.")]
+    [SerializeField] int ceilingPieceCount = 18;
     [Tooltip("Real pans (from buttFirstFromStage on): how far a hit knocks the pan up, world units.")]
     [SerializeField] float panKick = 1.2f;
     [Tooltip("And how much more crooked it hangs after every hit, degrees.")]
@@ -273,6 +279,7 @@ public class CeilingStages : MonoBehaviour
         GameplayEventBus.TrampolineLanding += OnPanLanding;
         _zoom = FindAnyObjectByType<CameraHeightZoom>();
         if (GetComponent<SplitStages>() == null) gameObject.AddComponent<SplitStages>();
+        if (GetComponent<DogSkins>() == null) gameObject.AddComponent<DogSkins>();
 
         // The opening: asleep on the shelf, not dropped by the gull.
         var shelf = string.IsNullOrEmpty(openingShelf) ? null : GameObject.Find(openingShelf);
@@ -613,12 +620,14 @@ public class CeilingStages : MonoBehaviour
         root.position = new Vector3(_bottomPan.transform.position.x, contact, 0f);
         _stageRoot = root;
 
-        // Just the pan for now; the ceiling and planet art come later.
-        _hangingPan = HangingPan(root, contact);
+        // The first ceiling is the drawn band when its art is there; the later ones are pans.
+        _band = !RealPan && drawnCeiling && LoadCeilingArt();
+        _hangingPan = _band ? CeilingBand(root, contact) : HangingPan(root, contact);
         _panBasePos = _hangingPan != null ? _hangingPan.transform.position : Vector3.zero;
         // The hit card is part of the world like the pan under it, sized to the pan
         // (not to the zoom, or it grew and shrank against the pan as the camera moved).
-        float panWidth = _hangingPan != null ? _hangingPan.bounds.size.x : 6f;
+        // Under the band it keeps the kitchen pan's size: the band is the whole width.
+        float panWidth = _band ? KitchenPanArt().bounds.size.x : _hangingPan != null ? _hangingPan.bounds.size.x : 6f;
         _cardUnit = CardPanFraction * panWidth / CardWidth(HitsToBreak) * (RealPan ? realPanCardScale : 1f);
         // A real pan swings crooked as it is beaten; the card hangs clear of its lowest rim.
         _cardDrop = RealPan ? 0.25f * panWidth : 0f;
@@ -648,7 +657,9 @@ public class CeilingStages : MonoBehaviour
             slot.z = CardZ - 0.02f;
             StartCoroutine(FlyBits(slot, Vector2.zero, new[] { s_spark }, 5, Vector2.up, 360f, 4f * _cardUnit, 0.45f * _cardUnit, 0f, 0.45f, Color.white, true, 0));
         }
-        if (!RealPan && _hangingPan != null && ceilingCrackStages != null && _hits - 1 < ceilingCrackStages.Length && ceilingCrackStages[_hits - 1] != null)
+        if (_band && _hangingPan != null && _hits - 1 < s_bandCracks.Length && s_bandCracks[_hits - 1] != null)
+            _hangingPan.sprite = s_bandCracks[_hits - 1];
+        else if (!_band && !RealPan && _hangingPan != null && ceilingCrackStages != null && _hits - 1 < ceilingCrackStages.Length && ceilingCrackStages[_hits - 1] != null)
             _hangingPan.sprite = ceilingCrackStages[_hits - 1];
         if (RealPan) _panKickAge = 0f;
         if (_zoom != null && hitShake > 0f) _zoom.TriggerShake(hitShake, 0.3f);
@@ -812,7 +823,9 @@ public class CeilingStages : MonoBehaviour
         if (_stageRoot == null) return;
         int n = _pips.Count;
         float unit = _cardUnit;
-        float y = ContactY - _cardDrop - 2.2f * unit;
+        // Under a pan the card hangs below it; on the drawn ceiling it sits on the
+        // ceiling's lower edge, where the dog strikes.
+        float y = _band ? ContactY + 0.9f * unit : ContactY - _cardDrop - 2.2f * unit;
         const float CardTilt = 2f;
         var cardRot = Quaternion.Euler(0f, 0f, CardTilt);
         var centre = new Vector3(PanX, y, CardZ);
@@ -872,13 +885,80 @@ public class CeilingStages : MonoBehaviour
         if (t != null) Destroy(t.gameObject);
     }
 
-    SpriteRenderer HangingPan(Transform root, float contact)
+    // ── the drawn ceiling ───────────────────────────────────────────────────
+    // A band of ceiling across the whole width, its lower edge on the contact line.
+    // The middle sheet sits over the pans and takes the cracks; plain sheets either
+    // side, every other one mirrored so the seams meet the same edge.
+
+    bool _band;
+    static Sprite s_bandWhole;
+    static Sprite[] s_bandCracks = new Sprite[0];
+    static Sprite[] s_ceilingPieces = new Sprite[0];
+
+    static bool LoadCeilingArt()
     {
-        // The kitchen pan's art (the largest sprite under it; the burner flames and
-        // oil particles stay behind), mirrored so its cooking surface faces down.
+        if (s_bandWhole == null)
+        {
+            s_bandWhole = Resources.Load<Sprite>("Ceiling/ceiling_band_0");
+            s_bandCracks = new[] { Resources.Load<Sprite>("Ceiling/ceiling_band_1"), Resources.Load<Sprite>("Ceiling/ceiling_band_2") };
+            s_ceilingPieces = new[] { Resources.Load<Sprite>("Ceiling/ceiling_piece_1"), Resources.Load<Sprite>("Ceiling/ceiling_piece_2"), Resources.Load<Sprite>("Ceiling/ceiling_piece_3") };
+        }
+        return s_bandWhole != null;
+    }
+
+    // The kitchen pan's art: the largest sprite under it (the burner flames and oil stay behind).
+    SpriteRenderer KitchenPanArt()
+    {
         SpriteRenderer art = null;
         foreach (var r in _bottomPan.GetComponentsInChildren<SpriteRenderer>())
             if (r.enabled && (art == null || r.bounds.size.sqrMagnitude > art.bounds.size.sqrMagnitude)) art = r;
+        return art;
+    }
+
+    SpriteRenderer CeilingBand(Transform root, float contact)
+    {
+        var art = KitchenPanArt();
+        float z = art != null ? art.transform.position.z : 0f;
+        SpriteRenderer Sheet(string name, Transform parent, float x, bool mirror)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = new Vector3(x, contact, z);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = s_bandWhole;
+            sr.flipX = mirror;
+            if (art != null) { sr.sortingLayerID = art.sortingLayerID; sr.sortingOrder = art.sortingOrder; }
+            return sr;
+        }
+        var middle = Sheet("Ceiling Band", root, PanX, false);
+        float w = s_bandWhole.bounds.size.x;
+        int each = Mathf.CeilToInt(Mathf.Max(0f, ceilingBandHalfWidth - 0.5f * w) / w);
+        for (int i = 1; i <= each; i++)
+        {
+            Sheet($"Ceiling Band L{i}", middle.transform, PanX - i * w, i % 2 == 1);
+            Sheet($"Ceiling Band R{i}", middle.transform, PanX + i * w, i % 2 == 1);
+        }
+        return middle;
+    }
+
+    // The band bursts: a cluster of big pieces where the dog went through, smaller
+    // ones along the rest of the visible ceiling, all flung up and falling back.
+    void ShatterBand(float contact)
+    {
+        if (s_ceilingPieces.Length == 0 || s_ceilingPieces[0] == null) return;
+        var cam = Camera.main;
+        float halfView = cam != null ? cam.orthographicSize * cam.aspect : 20f;
+        float s = PopupScale();
+        var origin = new Vector3(PanX, contact + 2f, -4.8f);
+        int near = Mathf.Max(3, ceilingPieceCount / 3);
+        StartCoroutine(FlyBits(origin, new Vector2(4f, 1.5f), s_ceilingPieces, near, Vector2.up, 120f, 22f * s, 0.45f, 38f * s, 1.8f, Color.white, false, 210));
+        StartCoroutine(FlyBits(origin, new Vector2(Mathf.Min(halfView, ceilingBandHalfWidth), 1.5f), s_ceilingPieces, Mathf.Max(0, ceilingPieceCount - near), Vector2.up, 70f, 12f * s, 0.25f, 30f * s, 1.8f, Color.white, false, 210));
+    }
+
+    SpriteRenderer HangingPan(Transform root, float contact)
+    {
+        // The kitchen pan's art, mirrored so its cooking surface faces down.
+        var art = KitchenPanArt();
         var go = new GameObject("Hanging Pan");
         go.transform.SetParent(root, false);
         var sr = go.AddComponent<SpriteRenderer>();
@@ -904,6 +984,8 @@ public class CeilingStages : MonoBehaviour
             _hangingPan.transform.SetParent(null, true);
             StartCoroutine(FrisbeeAway(_hangingPan));
         }
+        if (_band) ShatterBand(ContactY);
+        _band = false;
         _hangingPan = null;
         if (_stageRoot != null) Destroy(_stageRoot.gameObject);
         _stageRoot = null;
