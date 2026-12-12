@@ -613,6 +613,84 @@
     -unity-text-align: middle-center;
 }
 
+.skin-count-chip {
+    align-self: center;
+    margin: 4px 0 0 0;
+    padding: 2px 10px;
+    font-size: 11px;
+    -unity-font-definition: initial;
+    -unity-font: url("project://database/Assets/Fonts/Nunito-ExtraBold.ttf");
+    color: var(--sticker-ink);
+    background-color: var(--sticker-chip);
+    border-radius: var(--radius-pill);
+    border-width: 2px;
+    border-color: var(--sticker-ink);
+}
+
+.skin-challenge-box {
+    align-self: stretch;
+    margin: 8px 16px 2px 16px;
+    padding: 8px 12px;
+    background-color: var(--card-tile);
+    border-radius: var(--radius-lg);
+    border-width: 2px;
+    border-bottom-width: 4px;
+    border-color: var(--sticker-ink);
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.skin-challenge-text {
+    margin: 0 0 6px 0;
+    padding: 0;
+    font-size: 13px;
+    -unity-font-definition: initial;
+    -unity-font: url("project://database/Assets/Fonts/Nunito-ExtraBold.ttf");
+    color: var(--sticker-ink);
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.skin-progress-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.skin-progress-track {
+    flex-grow: 1;
+    height: 10px;
+    background-color: var(--sticker-track);
+    border-radius: var(--radius-pill);
+    border-width: 2px;
+    border-color: var(--sticker-ink);
+    overflow: hidden;
+}
+
+.skin-progress-fill {
+    height: 100%;
+    background-color: var(--sticker-orange);
+    border-radius: var(--radius-pill);
+}
+
+.skin-progress-value {
+    margin: 0 0 0 8px;
+    padding: 0;
+    font-size: 12px;
+    -unity-font-definition: initial;
+    -unity-font: url("project://database/Assets/Fonts/Nunito-ExtraBold.ttf");
+    color: var(--sticker-sub);
+    -unity-text-align: middle-right;
+}
+
+.combo-panel--hot .combo-panel-total {
+    color: rgb(255, 232, 120);
+    scale: 1.08 1.08;
+}
+
+.combo-panel--hot .combo-panel-mult {
+    color: var(--sticker-orange);
+}
+
 .player-name-row {
     flex-direction: row;
     align-items: center;

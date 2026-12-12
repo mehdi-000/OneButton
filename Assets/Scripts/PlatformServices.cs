@@ -72,7 +72,7 @@ public static class PlatformServices
     {
         get
         {
-#if UNITY_IOS
+#if UNITY_IOS || UNITY_ANDROID
             return true;
 #else
             return false;
@@ -84,8 +84,34 @@ public static class PlatformServices
     {
 #if UNITY_IOS && !UNITY_EDITOR
         CPD_ShareImage(pngPath, text);
+#elif UNITY_ANDROID && !UNITY_EDITOR
+        ShareTextAndroid(text);
 #endif
     }
+
+#if UNITY_ANDROID && !UNITY_EDITOR
+    static void ShareTextAndroid(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        try
+        {
+            using var intentClass = new AndroidJavaClass("android.content.Intent");
+            using var intent = new AndroidJavaObject("android.content.Intent");
+            intent.Call<AndroidJavaObject>("setAction", intentClass.GetStatic<string>("ACTION_SEND"));
+            intent.Call<AndroidJavaObject>("setType", "text/plain");
+            intent.Call<AndroidJavaObject>("putExtra", intentClass.GetStatic<string>("EXTRA_TEXT"), text);
+
+            using var unityPlayer = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+            using var activity = unityPlayer.GetStatic<AndroidJavaObject>("currentActivity");
+            using var chooser = intentClass.CallStatic<AndroidJavaObject>("createChooser", intent, "");
+            activity.Call("startActivity", chooser);
+        }
+        catch (System.Exception e)
+        {
+            Debug.LogWarning("[PlatformServices] Android share failed: " + e.Message);
+        }
+    }
+#endif
 
     // ── rating prompt ──
 

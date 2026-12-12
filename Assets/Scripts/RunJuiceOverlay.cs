@@ -18,6 +18,7 @@ public sealed class RunJuiceOverlay : MonoBehaviour
     static readonly Color UnlockGold = new Color32(255, 214, 92, 255);
 
     VisualElement _layer;
+    VisualElement _comboPanel;
     Label _callout;
     Label _toast;
     CameraHeightZoom _zoom;
@@ -30,9 +31,13 @@ public sealed class RunJuiceOverlay : MonoBehaviour
     bool _runActive;
     int _perfectStreak;
 
+    public int PerfectStreak => _perfectStreak;
+    public bool IsHotPan => _perfectStreak >= 2;
+
     public void Attach(VisualElement uiRoot)
     {
         if (uiRoot == null || _layer != null) return;
+        _comboPanel = uiRoot.Q<VisualElement>("combo-panel");
 
         _layer = new VisualElement { name = "run-juice-layer", pickingMode = PickingMode.Ignore };
         _layer.style.position = Position.Absolute;
@@ -87,12 +92,14 @@ public sealed class RunJuiceOverlay : MonoBehaviour
         {
             _runActive = true;
             _perfectStreak = 0;
+            UpdateHotPanVisual();
             SkinUnlocks.ResetRun();
         }
         else if (!started && _runActive)
         {
             _runActive = false;
             _perfectStreak = 0;
+            UpdateHotPanVisual();
         }
 
         if (_runActive)
@@ -114,12 +121,14 @@ public sealed class RunJuiceOverlay : MonoBehaviour
         if (!info.WasCleanLanding)
         {
             _perfectStreak = 0;
+            UpdateHotPanVisual();
             return;
         }
 
         if (info.WasPerfectLanding)
         {
             _perfectStreak++;
+            UpdateHotPanVisual();
             if (_perfectStreak >= 2)
             {
                 ShowCallout(Loc.Format("callout_hot_pan", _perfectStreak), HotOrange, -4f);
@@ -130,12 +139,18 @@ public sealed class RunJuiceOverlay : MonoBehaviour
         else
         {
             _perfectStreak = 0;
+            UpdateHotPanVisual();
             if (info.WasCloseCall)
             {
                 ShowCallout(Loc.Get("callout_close_call"), CloseMint, 4f);
                 if (_zoom != null) _zoom.TriggerShake(0.28f, 0.16f);
             }
         }
+    }
+
+    void UpdateHotPanVisual()
+    {
+        _comboPanel?.EnableInClassList("combo-panel--hot", _perfectStreak >= 2);
     }
 
     void OnSkinUnlocked(SkinUnlocks.SkinDef def)

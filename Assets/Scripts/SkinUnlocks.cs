@@ -38,10 +38,13 @@ public static class SkinUnlocks
 
     const string UnlockPrefix = "SkinUnlock_";
     const string LifetimeFlipsPref = "LifetimeFlipsTotal";
+    const string BestJumpFlipsPref = "SkinBestJumpFlips";
+    const string BestRunPerfectsPref = "SkinBestRunPerfects";
+    const string BestHeightMetersPref = "SkinBestHeightMeters";
 
     const int HatFlipsInOneJump = 3;
     const int BowTiePerfectsInRun = 3;
-    const float ClownHeightMeters = 100f;
+    const int ClownHeightMeters = 100;
     const int OverallsLifetimeFlips = 50;
 
     static int _runPerfects;
@@ -68,6 +71,71 @@ public static class SkinUnlocks
 
     public static int LifetimeFlips => PlayerPrefs.GetInt(LifetimeFlipsPref, 0);
 
+    public static void GetProgress(string id, out int current, out int target, out string unit)
+    {
+        unit = "";
+        switch (id)
+        {
+            case "Skin_Hut":
+                target = HatFlipsInOneJump;
+                current = IsUnlocked(id) ? target : Mathf.Min(target, PlayerPrefs.GetInt(BestJumpFlipsPref, 0));
+                return;
+            case "Skin_Schleifi":
+                target = BowTiePerfectsInRun;
+                current = IsUnlocked(id) ? target : Mathf.Min(target, PlayerPrefs.GetInt(BestRunPerfectsPref, 0));
+                return;
+            case "Skin_Clown":
+                target = ClownHeightMeters;
+                current = IsUnlocked(id) ? target : Mathf.Min(target, PlayerPrefs.GetInt(BestHeightMetersPref, 0));
+                unit = " m";
+                return;
+            case "Skin_Hose1":
+                target = 1;
+                current = IsUnlocked(id) ? 1 : 0;
+                return;
+            case "Skin_Hose2":
+                target = OverallsLifetimeFlips;
+                current = IsUnlocked(id) ? target : Mathf.Min(target, LifetimeFlips);
+                return;
+            default:
+                current = 1;
+                target = 1;
+                return;
+        }
+    }
+
+    /// <summary>
+    /// Returns the locked skin closest to completion (by ratio) so Game Over
+    /// can show a motivating one-line nudge once the beginner tips finish.
+    /// </summary>
+    public static bool TryGetClosestLocked(out SkinDef bestDef, out int bestCur, out int bestTarget, out string bestUnit)
+    {
+        bestDef = default;
+        bestCur = 0;
+        bestTarget = 1;
+        bestUnit = "";
+        float bestRatio = -1f;
+        bool found = false;
+
+        for (int i = 0; i < All.Length; i++)
+        {
+            var def = All[i];
+            if (IsUnlocked(def.Id)) continue;
+            GetProgress(def.Id, out int cur, out int tgt, out string unit);
+            float ratio = tgt > 0 ? (float)cur / tgt : 0f;
+            if (!found || ratio > bestRatio)
+            {
+                found = true;
+                bestRatio = ratio;
+                bestDef = def;
+                bestCur = cur;
+                bestTarget = tgt;
+                bestUnit = unit;
+            }
+        }
+        return found;
+    }
+
     public static void ResetRun()
     {
         _runPerfects = 0;
@@ -81,12 +149,16 @@ public static class SkinUnlocks
     {
         if (!info.WasCleanLanding) return;
 
+        if (info.CompletedFullFlips > PlayerPrefs.GetInt(BestJumpFlipsPref, 0))
+            PlayerPrefs.SetInt(BestJumpFlipsPref, info.CompletedFullFlips);
         if (info.CompletedFullFlips >= HatFlipsInOneJump)
             TryUnlock("Skin_Hut");
 
         if (info.WasPerfectLanding)
         {
             _runPerfects++;
+            if (_runPerfects > PlayerPrefs.GetInt(BestRunPerfectsPref, 0))
+                PlayerPrefs.SetInt(BestRunPerfectsPref, _runPerfects);
             if (_runPerfects >= BowTiePerfectsInRun)
                 TryUnlock("Skin_Schleifi");
         }
@@ -102,6 +174,9 @@ public static class SkinUnlocks
 
     public static void RecordPeakHeight(float meters)
     {
+        int whole = Mathf.FloorToInt(meters);
+        if (whole > PlayerPrefs.GetInt(BestHeightMetersPref, 0))
+            PlayerPrefs.SetInt(BestHeightMetersPref, whole);
         if (meters >= ClownHeightMeters)
             TryUnlock("Skin_Clown");
     }

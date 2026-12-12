@@ -140,6 +140,8 @@ public static class Loc
         ["unlock_overalls"] = ("Land 50 total flips", "Lande 50 Saltos insgesamt"),
         ["unlock_toast"] = ("NEW SKIN: {0}!", "NEUER SKIN: {0}!"),
         ["unlock_locked"] = ("LOCKED · {0}", "GESPERRT · {0}"),
+        ["skin_count"] = ("{0} / {1} SKINS", "{0} / {1} SKINS"),
+        ["go_next_skin"] = ("Next skin · {0}: {1} ({2}/{3})", "Nächster Skin · {0}: {1} ({2}/{3})"),
 
         // Guides (Gull)
         ["guide_gull"] = ("GULL", "MÖWE"),
