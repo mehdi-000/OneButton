@@ -42,10 +42,10 @@ public static class SkinUnlocks
     const string BestRunPerfectsPref = "SkinBestRunPerfects";
     const string BestHeightMetersPref = "SkinBestHeightMeters";
 
-    const int HatFlipsInOneJump = 3;
+    const int HatFlipsInOneJump = 5;
     const int BowTiePerfectsInRun = 3;
-    const int ClownHeightMeters = 100;
-    const int OverallsLifetimeFlips = 50;
+    const int ClownHeightMeters = 150;
+    const int OverallsLifetimeFlips = 100;
 
     static int _runPerfects;
 

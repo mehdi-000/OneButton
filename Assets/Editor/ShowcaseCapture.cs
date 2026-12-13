@@ -53,10 +53,10 @@ public static class ShowcaseCapture
             if (!string.IsNullOrEmpty(s.Id))
                 PlayerPrefs.DeleteKey("SkinUnlock_" + s.Id);
         }
-        PlayerPrefs.SetInt("LifetimeFlipsTotal", 24); // partial progress so progress bar looks alive!
-        PlayerPrefs.SetInt("SkinBestJumpFlips", 2);
+        PlayerPrefs.SetInt("LifetimeFlipsTotal", 78); // partial progress so progress bar looks alive!
+        PlayerPrefs.SetInt("SkinBestJumpFlips", 3);
         PlayerPrefs.SetInt("SkinBestRunPerfects", 1);
-        PlayerPrefs.SetInt("SkinBestHeightMeters", 64);
+        PlayerPrefs.SetInt("SkinBestHeightMeters", 96);
         PlayerPrefs.Save();
 
         EditorSceneManager.OpenScene("Assets/Scenes/Game.unity", OpenSceneMode.Single);

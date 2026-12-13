@@ -6,24 +6,29 @@ using UnityEngine.UIElements;
 /// <summary>
 /// Moment-to-moment tension & reward overlay shared across all game scenes:
 /// - Close-call wobble saves ("PHEW! CLOSE!") when landing near maxLandingAngle
-/// - Perfect-landing streaks ("HOT PAN! ×N") with micro-hitstop and camera shake
-/// - Skin milestone unlock toasts ("NEW SKIN: HAT!") driven by <see cref="SkinUnlocks"/>
+/// - Perfect-landing streaks ("HOT PAN! ×N") with micro-hitstop, camera shake & combo glow
+/// - Skin milestone unlock sticker badge with live dog+skin preview & corner sparkles
 /// </summary>
 public sealed class RunJuiceOverlay : MonoBehaviour
 {
     static readonly Color Ink = new Color32(59, 33, 96, 255);
-    static readonly Color Cream = new Color32(255, 243, 220, 255);
     static readonly Color HotOrange = new Color32(255, 162, 56, 255);
     static readonly Color CloseMint = new Color32(158, 240, 214, 255);
-    static readonly Color UnlockGold = new Color32(255, 214, 92, 255);
+    static readonly Color SparkGold = new Color32(255, 214, 72, 255);
 
     VisualElement _layer;
     VisualElement _comboPanel;
     Label _callout;
-    Label _toast;
+    VisualElement _toastCard;
+    VisualElement _toastDog;
+    Label _toastKicker;
+    Label _toastTitle;
+    VisualElement _sparkLeft;
+    VisualElement _sparkRight;
     CameraHeightZoom _zoom;
+    Sprite _cachedDogBody;
 
-    readonly Queue<string> _toastQueue = new();
+    readonly Queue<SkinUnlocks.SkinDef> _toastQueue = new();
     Coroutine _calloutRoutine;
     Coroutine _toastRoutine;
     Coroutine _hitstopRoutine;
@@ -48,10 +53,8 @@ public sealed class RunJuiceOverlay : MonoBehaviour
         _layer.style.alignItems = Align.Center;
         _layer.style.justifyContent = Justify.FlexStart;
 
-        _toast = MakeStickerLabel(UnlockGold, 18, -1.5f);
-        _toast.style.marginTop = Length.Percent(16);
-        _toast.style.display = DisplayStyle.None;
-        _layer.Add(_toast);
+        BuildUnlockToast();
+        _layer.Add(_toastCard);
 
         _callout = MakeStickerLabel(HotOrange, 24, -4f);
         _callout.style.position = Position.Absolute;
@@ -60,6 +63,37 @@ public sealed class RunJuiceOverlay : MonoBehaviour
         _layer.Add(_callout);
 
         uiRoot.Add(_layer);
+    }
+
+    void BuildUnlockToast()
+    {
+        _toastCard = new VisualElement { name = "skin-unlock-toast", pickingMode = PickingMode.Ignore };
+        _toastCard.AddToClassList("skin-unlock-toast");
+        _toastCard.style.display = DisplayStyle.None;
+
+        var badge = new VisualElement { pickingMode = PickingMode.Ignore };
+        badge.AddToClassList("skin-unlock-badge");
+        _toastDog = new VisualElement { pickingMode = PickingMode.Ignore };
+        _toastDog.AddToClassList("skin-unlock-dog");
+        badge.Add(_toastDog);
+
+        var copy = new VisualElement { pickingMode = PickingMode.Ignore };
+        copy.AddToClassList("skin-unlock-copy");
+        _toastKicker = new Label { pickingMode = PickingMode.Ignore };
+        _toastKicker.AddToClassList("skin-unlock-kicker");
+        _toastTitle = new Label { pickingMode = PickingMode.Ignore };
+        _toastTitle.AddToClassList("skin-unlock-title");
+        copy.Add(_toastKicker);
+        copy.Add(_toastTitle);
+
+        _sparkLeft = MakeSpark(-12f, -12f, 24f);
+        _sparkRight = MakeSpark(float.NaN, -10f, 20f);
+        _sparkRight.style.right = -10f;
+
+        _toastCard.Add(badge);
+        _toastCard.Add(copy);
+        _toastCard.Add(_sparkLeft);
+        _toastCard.Add(_sparkRight);
     }
 
     void OnEnable()
@@ -155,8 +189,8 @@ public sealed class RunJuiceOverlay : MonoBehaviour
 
     void OnSkinUnlocked(SkinUnlocks.SkinDef def)
     {
-        _toastQueue.Enqueue(Loc.Format("unlock_toast", def.DisplayName));
-        if (_toastRoutine == null && _toast != null)
+        _toastQueue.Enqueue(def);
+        if (_toastRoutine == null && _toastCard != null)
             _toastRoutine = StartCoroutine(DrainToasts());
     }
 
@@ -218,13 +252,16 @@ public sealed class RunJuiceOverlay : MonoBehaviour
     {
         while (_toastQueue.Count > 0)
         {
-            string msg = _toastQueue.Dequeue();
-            _toast.text = msg;
-            _toast.style.display = DisplayStyle.Flex;
-            _toast.style.opacity = 0f;
+            var def = _toastQueue.Dequeue();
+            _toastKicker.text = Loc.Get("unlock_kicker");
+            _toastTitle.text = def.DisplayName + "!";
+            DogSkinView.Show(_toastDog, FindDogBodySprite(), DogSkins.Load(def.Id));
 
-            const float inTime = 0.2f;
-            const float holdTime = 2.0f;
+            _toastCard.style.display = DisplayStyle.Flex;
+            _toastCard.style.opacity = 0f;
+
+            const float inTime = 0.26f;
+            const float holdTime = 2.2f;
             const float outTime = 0.3f;
 
             float t = 0f;
@@ -232,28 +269,61 @@ public sealed class RunJuiceOverlay : MonoBehaviour
             {
                 t += Time.unscaledDeltaTime;
                 float u = Mathf.Clamp01(t / inTime);
-                _toast.style.opacity = u;
-                _toast.style.translate = new Translate(0f, Mathf.Lerp(-24f, 0f, 1f - Mathf.Pow(1f - u, 3f)));
+                float c = 2.2f;
+                float overshoot = 1f + (c + 1f) * Mathf.Pow(u - 1f, 3f) + c * Mathf.Pow(u - 1f, 2f);
+                float sc = Mathf.LerpUnclamped(0.55f, 1f, overshoot);
+                _toastCard.style.opacity = Mathf.Clamp01(u * 2.5f);
+                _toastCard.style.scale = new Scale(new Vector3(sc, sc, 1f));
+                _toastCard.style.translate = new Translate(0f, Mathf.Lerp(-28f, 0f, 1f - Mathf.Pow(1f - u, 3f)));
                 yield return null;
             }
-            _toast.style.opacity = 1f;
-            _toast.style.translate = new Translate(0f, 0f);
+            _toastCard.style.opacity = 1f;
+            _toastCard.style.scale = new Scale(Vector3.one);
+            _toastCard.style.translate = new Translate(0f, 0f);
 
-            yield return new WaitForSecondsRealtime(holdTime);
+            t = 0f;
+            while (t < holdTime)
+            {
+                t += Time.unscaledDeltaTime;
+                float pulse = 0.9f + 0.22f * Mathf.Sin(t * 7f);
+                _sparkLeft.style.scale = new Scale(new Vector3(pulse, pulse, 1f));
+                _sparkLeft.style.rotate = new Rotate(new Angle(t * 45f, AngleUnit.Degree));
+                float pulseR = 0.9f + 0.22f * Mathf.Sin(t * 7f + 1.5f);
+                _sparkRight.style.scale = new Scale(new Vector3(pulseR, pulseR, 1f));
+                _sparkRight.style.rotate = new Rotate(new Angle(-t * 50f, AngleUnit.Degree));
+                yield return null;
+            }
 
             t = 0f;
             while (t < outTime)
             {
                 t += Time.unscaledDeltaTime;
                 float u = Mathf.Clamp01(t / outTime);
-                _toast.style.opacity = 1f - u;
-                _toast.style.translate = new Translate(0f, -16f * u);
+                _toastCard.style.opacity = 1f - u;
+                _toastCard.style.translate = new Translate(0f, -20f * u);
                 yield return null;
             }
 
-            _toast.style.display = DisplayStyle.None;
+            _toastCard.style.display = DisplayStyle.None;
         }
         _toastRoutine = null;
+    }
+
+    Sprite FindDogBodySprite()
+    {
+        if (_cachedDogBody != null) return _cachedDogBody;
+        var dog = FindAnyObjectByType<PlayerController>();
+        if (dog == null) return null;
+        SpriteRenderer best = null;
+        float bestArea = 0f;
+        foreach (var sr in dog.GetComponentsInChildren<SpriteRenderer>(true))
+        {
+            if (sr.sprite == null || sr.name.StartsWith("butt-show-") || sr.name == "Skin") continue;
+            float a = sr.sprite.rect.width * sr.sprite.rect.height;
+            if (a > bestArea) { bestArea = a; best = sr; }
+        }
+        _cachedDogBody = best != null ? best.sprite : null;
+        return _cachedDogBody;
     }
 
     void TriggerMicroHitstop(float seconds)
@@ -271,6 +341,43 @@ public sealed class RunJuiceOverlay : MonoBehaviour
         if (Mathf.Approximately(Time.timeScale, 0.08f) && !CrazyPanDogUIController.InputBlocked)
             Time.timeScale = 1f;
         _hitstopRoutine = null;
+    }
+
+    static VisualElement MakeSpark(float left, float top, float size)
+    {
+        var el = new VisualElement { pickingMode = PickingMode.Ignore };
+        el.style.position = Position.Absolute;
+        if (!float.IsNaN(left)) el.style.left = left;
+        el.style.top = top;
+        el.style.width = size;
+        el.style.height = size;
+        el.generateVisualContent += DrawSparkStar;
+        return el;
+    }
+
+    static void DrawSparkStar(MeshGenerationContext ctx)
+    {
+        var r = ctx.visualElement.contentRect;
+        var c = r.center;
+        float rad = Mathf.Min(r.width, r.height) * 0.46f;
+        float inner = rad * 0.34f;
+        var p = ctx.painter2D;
+        p.fillColor = SparkGold;
+        p.strokeColor = Ink;
+        p.lineWidth = 2.4f;
+        p.lineJoin = LineJoin.Round;
+        p.BeginPath();
+        for (int i = 0; i < 8; i++)
+        {
+            float ang = i * Mathf.PI * 0.25f - Mathf.PI * 0.5f;
+            float d = (i % 2 == 0) ? rad : inner;
+            var pt = c + new Vector2(Mathf.Cos(ang) * d, Mathf.Sin(ang) * d);
+            if (i == 0) p.MoveTo(pt);
+            else p.LineTo(pt);
+        }
+        p.ClosePath();
+        p.Fill();
+        p.Stroke();
     }
 
     static Label MakeStickerLabel(Color bg, int fontSize, float tiltDeg)

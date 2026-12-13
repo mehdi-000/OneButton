@@ -18,7 +18,6 @@ public sealed class SkinPicker : IDisposable
     readonly Func<Sprite> _body;
     readonly VisualElement _dog;
     readonly Label _name;
-    readonly Label _countChip;
     readonly VisualElement _challengeBox;
     readonly Label _challengeText;
     readonly VisualElement _progressFill;
@@ -51,10 +50,6 @@ public sealed class SkinPicker : IDisposable
         _name = new Label { pickingMode = PickingMode.Ignore };
         _name.AddToClassList("skin-name");
         card.Insert(insertAt++, _name);
-
-        _countChip = new Label { pickingMode = PickingMode.Ignore };
-        _countChip.AddToClassList("skin-count-chip");
-        card.Insert(insertAt++, _countChip);
 
         _challengeBox = new VisualElement { pickingMode = PickingMode.Ignore };
         _challengeBox.AddToClassList("skin-challenge-box");
@@ -134,7 +129,6 @@ public sealed class SkinPicker : IDisposable
         DogSkinView.Show(_dog, _body(), DogSkins.Load(def.Id));
         _dog.style.opacity = unlocked ? 1f : 0.55f;
         _name.text = def.DisplayName;
-        _countChip.text = Loc.Format("skin_count", SkinUnlocks.UnlockedCount, SkinUnlocks.All.Length);
 
         if (unlocked || string.IsNullOrEmpty(def.UnlockHint))
         {
