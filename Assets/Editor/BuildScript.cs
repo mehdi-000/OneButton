@@ -55,4 +55,17 @@ public class BuildScript
 
         BuildPipeline.BuildPlayer(options);
     }
+
+    public static void BuildMacOS()
+    {
+        BuildPlayerOptions options = new BuildPlayerOptions
+        {
+            scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray(),
+            locationPathName = "Builds-macOS/CrazyPanDog.app",
+            target = BuildTarget.StandaloneOSX,
+            options = BuildOptions.None
+        };
+
+        BuildPipeline.BuildPlayer(options);
+    }
 }

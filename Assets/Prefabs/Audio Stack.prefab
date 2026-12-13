@@ -1261,91 +1261,6 @@ AudioSource:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
---- !u!1 &3650225092630474510
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 5457284382146118246}
-  - component: {fileID: 4603660377384089813}
-  m_Layer: 0
-  m_Name: Soundmanager
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 0
---- !u!4 &5457284382146118246
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3650225092630474510}
-  serializedVersion: 2
-  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 0.18771, y: -12.08818, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 4641097178628574337}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!114 &4603660377384089813
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3650225092630474510}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0a2a61401a08c41c1b96038bd199270b, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SoundManager
-  bounceClip: {fileID: 8300000, guid: ccb697b9cf495403eac123cea350afd3, type: 3}
-  flipClip: {fileID: 8300000, guid: d44881fb53604451cb02c7ca6de206c8, type: 3}
-  flipCounterClip: {fileID: 8300000, guid: 303c23fbfe51246ee84a6e38470d52c4, type: 3}
-  fizzleLoopClip: {fileID: 8300000, guid: 48a4c3d32150947138b0b2d37cad653f, type: 3}
-  musicClip: {fileID: 0}
-  backgroundAmbience: {fileID: 0}
-  bounce:
-    enabled: 1
-    volume: 0.454
-    pitch: 0.768
-    pitchPerFlip: 0.03
-    maxPitch: 1.4
-    minInterval: 0.09
-    pitchJitter: 0.05
-    smallHopHeight: 1.5
-    smallHopVolume: 0.35
-  flip:
-    enabled: 1
-    volume: 0.529
-    pitch: 1
-  flipCounter:
-    enabled: 1
-    volume: 1
-    pitch: 1
-    delayAfterFlip: 0.05
-  fizzle:
-    enabled: 1
-    volume: 1
-    pitch: 1
-    maxHeight: 20
-    volumeAtGround: 1
-    volumeAtMaxHeight: 0.15
-  music:
-    enabled: 1
-    volume: 1
-    pitch: 1
-  sfxSource: {fileID: 0}
-  flipSfxSource: {fileID: 0}
-  loopSource: {fileID: 0}
-  musicSource: {fileID: 0}
-  backgroundAmbienceSource: {fileID: 0}
 --- !u!1 &4077968206523613980
 GameObject:
   m_ObjectHideFlags: 0
@@ -3476,7 +3391,6 @@ Transform:
   m_Children:
   - {fileID: 1848619184337749931}
   - {fileID: 7975018741439711061}
-  - {fileID: 5457284382146118246}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &8988754977121206390

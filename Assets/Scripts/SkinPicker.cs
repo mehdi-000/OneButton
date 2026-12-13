@@ -6,20 +6,22 @@ using UnityEngine.UIElements;
 /// The skin choice on the player card: the dog in the avatar circle wearing
 /// the chosen skin, arrows either side, swipe or tap to change. Every change
 /// spins the dog once round and pops him, with the new skin already on.
-/// The choice goes straight to <see cref="DogSkins.Selected"/>.
+/// Unlocked skins go straight to <see cref="DogSkins.Selected"/>; locked skins
+/// can still be previewed with a recipe-card challenge progress bar.
 /// </summary>
-public sealed class SkinPicker
+public sealed class SkinPicker : IDisposable
 {
     static readonly Color Ink = new Color32(59, 33, 96, 255);
     const float SwipeMinPx = 30f;
     const long SpinMs = 380;
 
-    static readonly string[] Options = { "", "Skin_Hut", "Skin_Schleifi", "Skin_Clown", "Skin_Hose1", "Skin_Hose2" };
-    static readonly string[] Names = { "CLASSIC", "HAT", "BOW TIE", "CLOWN", "SHORTS", "OVERALLS" };
-
     readonly Func<Sprite> _body;
     readonly VisualElement _dog;
     readonly Label _name;
+    readonly VisualElement _challengeBox;
+    readonly Label _challengeText;
+    readonly VisualElement _progressFill;
+    readonly Label _progressValue;
     int _index;
     float _pressX = float.NaN;
 
@@ -43,9 +45,32 @@ public sealed class SkinPicker
         row.Add(avatar);
         row.Add(Arrow(1));
 
+        int insertAt = card.IndexOf(row) + 1;
+
         _name = new Label { pickingMode = PickingMode.Ignore };
         _name.AddToClassList("skin-name");
-        card.Insert(card.IndexOf(row) + 1, _name);
+        card.Insert(insertAt++, _name);
+
+        _challengeBox = new VisualElement { pickingMode = PickingMode.Ignore };
+        _challengeBox.AddToClassList("skin-challenge-box");
+        _challengeText = new Label { pickingMode = PickingMode.Ignore };
+        _challengeText.AddToClassList("skin-challenge-text");
+        _challengeBox.Add(_challengeText);
+
+        var progressRow = new VisualElement { pickingMode = PickingMode.Ignore };
+        progressRow.AddToClassList("skin-progress-row");
+        var track = new VisualElement { pickingMode = PickingMode.Ignore };
+        track.AddToClassList("skin-progress-track");
+        _progressFill = new VisualElement { pickingMode = PickingMode.Ignore };
+        _progressFill.AddToClassList("skin-progress-fill");
+        track.Add(_progressFill);
+        _progressValue = new Label { pickingMode = PickingMode.Ignore };
+        _progressValue.AddToClassList("skin-progress-value");
+        progressRow.Add(track);
+        progressRow.Add(_progressValue);
+        _challengeBox.Add(progressRow);
+        _challengeBox.style.display = DisplayStyle.None;
+        card.Insert(insertAt, _challengeBox);
 
         avatar.RegisterCallback<PointerDownEvent>(e =>
         {
@@ -61,28 +86,63 @@ public sealed class SkinPicker
             Step(Mathf.Abs(dx) < SwipeMinPx ? 1 : dx < 0f ? 1 : -1);
         });
 
+        Loc.Changed += Show;
         Refresh();
+    }
+
+    public void Dispose()
+    {
+        Loc.Changed -= Show;
     }
 
     /// <summary>Show the stored choice; called when the card opens.</summary>
     public void Refresh()
     {
-        _index = Mathf.Max(0, Array.IndexOf(Options, DogSkins.Selected));
+        string selected = DogSkins.Selected;
+        _index = 0;
+        for (int i = 0; i < SkinUnlocks.All.Length; i++)
+        {
+            if (SkinUnlocks.All[i].Id == selected)
+            {
+                _index = i;
+                break;
+            }
+        }
         Show();
     }
 
     void Step(int dir)
     {
-        _index = (_index + dir + Options.Length) % Options.Length;
-        DogSkins.Selected = Options[_index];
+        int count = SkinUnlocks.All.Length;
+        _index = (_index + dir + count) % count;
+        var def = SkinUnlocks.All[_index];
+        if (SkinUnlocks.IsUnlocked(def.Id))
+            DogSkins.Selected = def.Id;
         Show();
         Spin(dir);
     }
 
     void Show()
     {
-        DogSkinView.Show(_dog, _body(), DogSkins.Load(Options[_index]));
-        _name.text = Names[_index];
+        var def = SkinUnlocks.All[_index];
+        bool unlocked = SkinUnlocks.IsUnlocked(def.Id);
+        DogSkinView.Show(_dog, _body(), DogSkins.Load(def.Id));
+        _dog.style.opacity = unlocked ? 1f : 0.55f;
+        _name.text = def.DisplayName;
+
+        if (unlocked || string.IsNullOrEmpty(def.UnlockHint))
+        {
+            _challengeBox.style.display = DisplayStyle.None;
+        }
+        else
+        {
+            SkinUnlocks.GetProgress(def.Id, out int cur, out int tgt, out string unit);
+            float pct = tgt > 0 ? Mathf.Clamp01((float)cur / tgt) * 100f : 0f;
+            _challengeText.text = def.UnlockHint;
+            _progressFill.style.width = Length.Percent(pct);
+            _progressValue.text = $"{cur}/{tgt}{unit}";
+            _challengeBox.style.display = DisplayStyle.Flex;
+        }
     }
 
     void Spin(int dir)

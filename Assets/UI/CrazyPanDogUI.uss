@@ -415,11 +415,20 @@
 .options-actions {
     flex-direction: row;
     justify-content: center;
-    margin-top: 16px;
+    align-self: stretch;
+    margin-top: 14px;
 }
 
 .options-actions .overlay-close-btn {
-    margin: 0 6px;
+    flex-grow: 1;
+    flex-basis: 0;
+    min-width: 0;
+    margin: 0 5px;
+    padding: 6px 10px 4px;
+}
+
+.options-actions .overlay-close-label {
+    font-size: 19px;
 }
 
 .overlay-close-btn--light {
@@ -611,6 +620,128 @@
     font-size: 18px;
     color: var(--sticker-ink);
     -unity-text-align: middle-center;
+}
+
+.skin-unlock-toast {
+    position: absolute;
+    top: 13%;
+    flex-direction: row;
+    align-items: center;
+    padding: 8px 18px 8px 10px;
+    background-color: var(--card-paper);
+    border-width: 3px;
+    border-bottom-width: 6px;
+    border-color: var(--sticker-ink);
+    border-radius: 18px;
+    rotate: -2deg;
+}
+
+.skin-unlock-badge {
+    width: 56px;
+    height: 56px;
+    margin-right: 12px;
+    background-color: var(--card-gold);
+    border-width: 3px;
+    border-color: var(--sticker-ink);
+    border-radius: 28px;
+    overflow: hidden;
+}
+
+.skin-unlock-dog {
+    position: absolute;
+    left: 14%;
+    right: 14%;
+    top: 8%;
+    bottom: 8%;
+}
+
+.skin-unlock-copy {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+}
+
+.skin-unlock-kicker {
+    margin: 0;
+    padding: 1px 8px;
+    font-size: 11px;
+    -unity-font-definition: initial;
+    -unity-font: url("project://database/Assets/Fonts/Nunito-ExtraBold.ttf");
+    color: var(--card-paper);
+    background-color: var(--sticker-head);
+    border-radius: var(--radius-pill);
+    letter-spacing: 1px;
+}
+
+.skin-unlock-title {
+    margin: 2px 0 0 0;
+    padding: 0;
+    font-size: 24px;
+    color: var(--sticker-ink);
+}
+
+.skin-challenge-box {
+    align-self: stretch;
+    margin: 8px 16px 2px 16px;
+    padding: 8px 12px;
+    background-color: var(--card-tile);
+    border-radius: var(--radius-lg);
+    border-width: 2px;
+    border-bottom-width: 4px;
+    border-color: var(--sticker-ink);
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.skin-challenge-text {
+    margin: 0 0 6px 0;
+    padding: 0;
+    font-size: 13px;
+    -unity-font-definition: initial;
+    -unity-font: url("project://database/Assets/Fonts/Nunito-ExtraBold.ttf");
+    color: var(--sticker-ink);
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.skin-progress-row {
+    flex-direction: row;
+    align-items: center;
+}
+
+.skin-progress-track {
+    flex-grow: 1;
+    height: 10px;
+    background-color: var(--sticker-track);
+    border-radius: var(--radius-pill);
+    border-width: 2px;
+    border-color: var(--sticker-ink);
+    overflow: hidden;
+}
+
+.skin-progress-fill {
+    height: 100%;
+    background-color: var(--sticker-orange);
+    border-radius: var(--radius-pill);
+}
+
+.skin-progress-value {
+    margin: 0 0 0 8px;
+    padding: 0;
+    font-size: 12px;
+    -unity-font-definition: initial;
+    -unity-font: url("project://database/Assets/Fonts/Nunito-ExtraBold.ttf");
+    color: var(--sticker-sub);
+    -unity-text-align: middle-right;
+}
+
+.combo-panel--hot .combo-panel-total {
+    color: rgb(255, 232, 120);
+    scale: 1.08 1.08;
+}
+
+.combo-panel--hot .combo-panel-mult {
+    color: var(--sticker-orange);
 }
 
 .player-name-row {

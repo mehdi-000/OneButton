@@ -27,18 +27,16 @@ public class CeilingStages : MonoBehaviour
     public static CeilingStages Instance { get; private set; }
     /// <summary>Test hook: the next run starts at this stage (0 = kitchen ceiling).</summary>
     public static int DebugStartStage;
-    /// <summary>Test hook: the next run uses this TwoPanMode; -1 = the saved choice (PlayerPrefs) or the inspector's.</summary>
+    /// <summary>Test hook: the next run uses this TwoPanMode; -1 = SplitStages (the default).</summary>
     public static int DebugMode = -1;
-    public const string ModePref = "CeilingTwoPanMode";
 
     /// <summary>
-    /// How the second ceiling (phase 2, the long way up) is shown. LandingCamera:
-    /// the game camera glides onto whichever pan is about to be hit. SplitStages:
+    /// How the second ceiling (phase 2, the long way up) is shown. SplitStages:
     /// the screen splits, the ceiling pan on top, the kitchen pan below, both at
-    /// landing size, until the ceiling breaks.
+    /// landing size, until the ceiling breaks. LandingCamera is kept only for
+    /// capture/debug hooks.
     /// </summary>
     public enum TwoPanMode { LandingCamera = 0, SplitStages = 1 }
-    public static TwoPanMode SavedMode(TwoPanMode fallback) => (TwoPanMode)PlayerPrefs.GetInt(ModePref, (int)fallback);
     /// <summary>A dog reached the current ceiling pan; true when butt-first.</summary>
     public static event Action<PlayerController, bool> CeilingHit;
 
@@ -102,8 +100,8 @@ public class CeilingStages : MonoBehaviour
     [SerializeField] float openingBoardRight = 10f;
 
     [Header("Two pans (phase 2)")]
-    [Tooltip("How the long way up to the second ceiling is shown. Overridden by the title's toggle (PlayerPrefs) and the DebugMode test hook.")]
-    [SerializeField] TwoPanMode twoPanMode = TwoPanMode.LandingCamera;
+    [Tooltip("Always SplitStages in normal play; overridden only by the DebugMode test hook.")]
+    [SerializeField] TwoPanMode twoPanMode = TwoPanMode.SplitStages;
     [Tooltip("The one ceiling rule: a launch off the kitchen pan never carries the dog more than reboundOvershoot past the ceiling pan, and a launch that had to be capped does not grow his bounce. Past the pan he carries on from where his own jumps had got him.")]
     [SerializeField] bool capClimbAtPan = true;
     [Tooltip("Landing camera: it engages when a dog would reach a pan within this many seconds.")]
@@ -499,7 +497,7 @@ public class CeilingStages : MonoBehaviour
         {
             _runSeen = true;
             _stage = Mathf.Clamp(DebugStartStage, 0, stages.Length);
-            _mode = DebugMode >= 0 ? (TwoPanMode)DebugMode : SavedMode(twoPanMode);
+            _mode = DebugMode >= 0 ? (TwoPanMode)DebugMode : TwoPanMode.SplitStages;
             _growth = DebugGrowth >= 0 ? (Growth)DebugGrowth : growth;
             // As many pans as the growth version lists heights for.
             var heights = _growth == Growth.Game ? gameCeilings : gentleCeilings;
