@@ -133,7 +133,7 @@ public sealed class SkinPicker : IDisposable
         bool unlocked = SkinUnlocks.IsUnlocked(def.Id);
         DogSkinView.Show(_dog, _body(), DogSkins.Load(def.Id));
         _dog.style.opacity = unlocked ? 1f : 0.55f;
-        _name.text = unlocked ? def.DisplayName : "\U0001F512 " + def.DisplayName;
+        _name.text = def.DisplayName;
         _countChip.text = Loc.Format("skin_count", SkinUnlocks.UnlockedCount, SkinUnlocks.All.Length);
 
         if (unlocked || string.IsNullOrEmpty(def.UnlockHint))

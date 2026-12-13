@@ -49,7 +49,7 @@ public sealed class RunJuiceOverlay : MonoBehaviour
         _layer.style.justifyContent = Justify.FlexStart;
 
         _toast = MakeStickerLabel(UnlockGold, 18, -1.5f);
-        _toast.style.marginTop = Length.Percent(10);
+        _toast.style.marginTop = Length.Percent(16);
         _toast.style.display = DisplayStyle.None;
         _layer.Add(_toast);
 
