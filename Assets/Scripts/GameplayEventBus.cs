@@ -138,6 +138,7 @@ public struct TrampolineLandingInfo
     public float LandingAngleDegreesFromUpright;
     public bool WasCleanLanding;
     public bool WasPerfectLanding;
+    public bool WasCloseCall;
     public Vector3 WorldPosition;
     public float PeakWorldY;
 }

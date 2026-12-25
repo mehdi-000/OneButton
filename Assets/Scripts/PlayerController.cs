@@ -33,6 +33,9 @@ public class PlayerController : MonoBehaviour
     public float maxLandingAngle = 25f;
     [Range(0f, 15f)]
     public float perfectLandingAngle = 5f;
+    [Tooltip("Degrees inside maxLandingAngle that count as a dramatic close-call save.")]
+    [Range(0f, 15f)]
+    public float closeCallAngleMargin = 5f;
     public float perfectLandingBounceMultiplier = 1.15f;
 
     [Header("Apex Hang")]
@@ -471,6 +474,9 @@ public class PlayerController : MonoBehaviour
             RecenterToSpawn();
         }
         bool perfect = absAngle <= perfectLandingAngle;
+        bool closeCall = clean && !AttractMode && !ForgiveLandings
+                         && closeCallAngleMargin > 0f
+                         && absAngle >= Mathf.Max(perfectLandingAngle, maxLandingAngle - closeCallAngleMargin);
 
         var landing = new TrampolineLandingInfo
         {
@@ -480,6 +486,7 @@ public class PlayerController : MonoBehaviour
             LandingAngleDegreesFromUpright = angle,
             WasCleanLanding = clean,
             WasPerfectLanding = perfect,
+            WasCloseCall = closeCall,
             WorldPosition = transform.position,
             PeakWorldY = _peakY,
         };
