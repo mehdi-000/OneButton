@@ -48,6 +48,7 @@ public static class SkinUnlocks
     const int OverallsLifetimeFlips = 100;
 
     static int _runPerfects;
+    static int _runPeakMeters;
 
     /// <summary>Fired the first time a skin is unlocked.</summary>
     public static event Action<SkinDef> SkinUnlocked;
@@ -139,7 +140,13 @@ public static class SkinUnlocks
     public static void ResetRun()
     {
         _runPerfects = 0;
-        // Never revoke a skin the player already had equipped before unlocks existed.
+        _runPeakMeters = 0;
+        KeepEquipped();
+    }
+
+    /// <summary>Never revoke a skin the player already had equipped before unlocks existed.</summary>
+    public static void KeepEquipped()
+    {
         string equipped = DogSkins.Selected;
         if (!string.IsNullOrEmpty(equipped) && !IsUnlocked(equipped))
             GrantSilent(equipped);
@@ -147,7 +154,7 @@ public static class SkinUnlocks
 
     public static void RecordLanding(in TrampolineLandingInfo info)
     {
-        if (!info.WasCleanLanding) return;
+        if (!info.WasCleanLanding || info.CompletedFullFlips < 1) return;
 
         if (info.CompletedFullFlips > PlayerPrefs.GetInt(BestJumpFlipsPref, 0))
             PlayerPrefs.SetInt(BestJumpFlipsPref, info.CompletedFullFlips);
@@ -163,21 +170,21 @@ public static class SkinUnlocks
                 TryUnlock("Skin_Schleifi");
         }
 
-        if (info.CompletedFullFlips > 0)
-        {
-            int total = PlayerPrefs.GetInt(LifetimeFlipsPref, 0) + info.CompletedFullFlips;
-            PlayerPrefs.SetInt(LifetimeFlipsPref, total);
-            if (total >= OverallsLifetimeFlips)
-                TryUnlock("Skin_Hose2");
-        }
+        int total = PlayerPrefs.GetInt(LifetimeFlipsPref, 0) + info.CompletedFullFlips;
+        PlayerPrefs.SetInt(LifetimeFlipsPref, total);
+        if (total >= OverallsLifetimeFlips)
+            TryUnlock("Skin_Hose2");
     }
 
     public static void RecordPeakHeight(float meters)
     {
+        // Called every frame: only a newly reached metre touches PlayerPrefs.
         int whole = Mathf.FloorToInt(meters);
+        if (whole <= _runPeakMeters) return;
+        _runPeakMeters = whole;
         if (whole > PlayerPrefs.GetInt(BestHeightMetersPref, 0))
             PlayerPrefs.SetInt(BestHeightMetersPref, whole);
-        if (meters >= ClownHeightMeters)
+        if (whole >= ClownHeightMeters)
             TryUnlock("Skin_Clown");
     }
 

@@ -17,7 +17,6 @@ public sealed class RunJuiceOverlay : MonoBehaviour
     static readonly Color SparkGold = new Color32(255, 214, 72, 255);
 
     VisualElement _layer;
-    VisualElement _comboPanel;
     Label _callout;
     VisualElement _toastCard;
     VisualElement _toastDog;
@@ -39,10 +38,18 @@ public sealed class RunJuiceOverlay : MonoBehaviour
     public int PerfectStreak => _perfectStreak;
     public bool IsHotPan => _perfectStreak >= 2;
 
+    const float HitstopScale = 0.08f;
+
+    /// <summary>
+    /// The time scale to return to after another slow-down: one that starts inside
+    /// the hitstop must not save the hitstop's own scale, or the game stays slow.
+    /// </summary>
+    public static float TimeScaleWithoutHitstop =>
+        Mathf.Approximately(Time.timeScale, HitstopScale) ? 1f : Time.timeScale;
+
     public void Attach(VisualElement uiRoot)
     {
         if (uiRoot == null || _layer != null) return;
-        _comboPanel = uiRoot.Q<VisualElement>("combo-panel");
 
         _layer = new VisualElement { name = "run-juice-layer", pickingMode = PickingMode.Ignore };
         _layer.style.position = Position.Absolute;
@@ -126,14 +133,12 @@ public sealed class RunJuiceOverlay : MonoBehaviour
         {
             _runActive = true;
             _perfectStreak = 0;
-            UpdateHotPanVisual();
             SkinUnlocks.ResetRun();
         }
         else if (!started && _runActive)
         {
             _runActive = false;
             _perfectStreak = 0;
-            UpdateHotPanVisual();
         }
 
         if (_runActive)
@@ -155,36 +160,24 @@ public sealed class RunJuiceOverlay : MonoBehaviour
         if (!info.WasCleanLanding)
         {
             _perfectStreak = 0;
-            UpdateHotPanVisual();
             return;
         }
 
-        if (info.WasPerfectLanding)
+        if (info.WasCloseCall)
         {
-            _perfectStreak++;
-            UpdateHotPanVisual();
-            if (_perfectStreak >= 2)
-            {
-                ShowCallout(Loc.Format("callout_hot_pan", _perfectStreak), HotOrange, -4f);
-                if (_zoom != null) _zoom.TriggerShake(Mathf.Min(0.6f, 0.25f + 0.08f * _perfectStreak), 0.18f);
-                if (_perfectStreak >= 3) TriggerMicroHitstop(0.035f);
-            }
+            ShowCallout(Loc.Get("callout_close_call"), CloseMint, 4f);
+            if (_zoom != null) _zoom.TriggerShake(0.28f, 0.16f);
         }
-        else
-        {
-            _perfectStreak = 0;
-            UpdateHotPanVisual();
-            if (info.WasCloseCall)
-            {
-                ShowCallout(Loc.Get("callout_close_call"), CloseMint, 4f);
-                if (_zoom != null) _zoom.TriggerShake(0.28f, 0.16f);
-            }
-        }
-    }
 
-    void UpdateHotPanVisual()
-    {
-        _comboPanel?.EnableInClassList("combo-panel--hot", _perfectStreak >= 2);
+        // Idle bounces and ceiling hits report no flips: they neither build nor break a streak.
+        if (info.CompletedFullFlips < 1) return;
+
+        _perfectStreak = info.WasPerfectLanding ? _perfectStreak + 1 : 0;
+        if (!IsHotPan) return;
+
+        ShowCallout(Loc.Format("callout_hot_pan", _perfectStreak), HotOrange, -4f);
+        if (_zoom != null) _zoom.TriggerShake(Mathf.Min(0.6f, 0.25f + 0.08f * _perfectStreak), 0.18f);
+        if (_perfectStreak >= 3) TriggerMicroHitstop(0.035f);
     }
 
     void OnSkinUnlocked(SkinUnlocks.SkinDef def)
@@ -336,9 +329,9 @@ public sealed class RunJuiceOverlay : MonoBehaviour
 
     IEnumerator MicroHitstop(float seconds)
     {
-        Time.timeScale = 0.08f;
+        Time.timeScale = HitstopScale;
         yield return new WaitForSecondsRealtime(seconds);
-        if (Mathf.Approximately(Time.timeScale, 0.08f) && !CrazyPanDogUIController.InputBlocked)
+        if (Mathf.Approximately(Time.timeScale, HitstopScale) && !CrazyPanDogUIController.InputBlocked)
             Time.timeScale = 1f;
         _hitstopRoutine = null;
     }

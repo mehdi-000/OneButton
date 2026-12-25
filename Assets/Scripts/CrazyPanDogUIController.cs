@@ -1142,7 +1142,7 @@ public partial class CrazyPanDogUIController : MonoBehaviour
         HideElement(_gameOverAngleRow);
         if (_endNewBest != null) HideElement(_endNewBest);
         _isFiniteWinReveal = false;
-        if (_gameOverScoreSub != null) _gameOverScoreSub.text = "SCORE";
+        if (_gameOverScoreSub != null) _gameOverScoreSub.text = Loc.Get("go_score");
 
         UnbindButtons();
         BindButtons();
@@ -1356,7 +1356,7 @@ public partial class CrazyPanDogUIController : MonoBehaviour
         _isFiniteWinReveal = false;
         _endPhase = EndFlowPhase.None;
         Time.timeScale = 1f;
-        if (_gameOverScoreSub != null) _gameOverScoreSub.text = "SCORE";
+        if (_gameOverScoreSub != null) _gameOverScoreSub.text = Loc.Get("go_score");
         // The very first game teaches the jump with the thumb (once ever).
         if (!useFiniteEndMode && playerController != null && FirstJumpGuide.Needed
             && playerController.GetComponent<FirstJumpGuide>() == null)
@@ -1690,6 +1690,7 @@ public partial class CrazyPanDogUIController : MonoBehaviour
 
     sealed class RingState { public float Progress; public Color Colour; }
 
+    static readonly Color BankViolet = new Color(122f / 255f, 70f / 255f, 184f / 255f);
     static readonly Color RingOrange = new Color(1f, 154f / 255f, 60f / 255f);
 
     // 330° is one flip (PlayerController counts a flip every 330°), so the
@@ -1763,11 +1764,11 @@ public partial class CrazyPanDogUIController : MonoBehaviour
 
             // Impact pulse decays; heat colour rises with the total (log ramp).
             _bankPulse = Mathf.MoveTowards(_bankPulse, 0f, Time.unscaledDeltaTime * 4f);
-            float ps = 1f + 0.18f * _bankPulse;
+            bool hotPan = _runJuice != null && _runJuice.IsHotPan;
+            float ps = (hotPan ? 1.08f : 1f) + 0.18f * _bankPulse;
             _comboPanelTotal.style.scale = new Scale(new Vector3(ps, ps, 1f));
 
-            // Always the card's violet; the roll-up pulse carries the excitement.
-            _comboPanelTotal.style.color = new Color(122f / 255f, 70f / 255f, 184f / 255f);
+            _comboPanelTotal.style.color = hotPan ? RingOrange : BankViolet;
         }
 
         // ---- multiplier: purely the number of dogs in play ----
@@ -1802,14 +1803,14 @@ public partial class CrazyPanDogUIController : MonoBehaviour
         // The rows ARE the stat display now: total flips of the run, the live
         // height (moved here from the left HUD), and the run's best. Landing
         // chips visibly bump/drain them, but the numbers never blink to zero.
-        var lf = EnsureLedgerRow(ref _ledgerFlips, "FLIPS", new Color(1f, 0.85f, 0.4f));
-        var lb = EnsureLedgerRow(ref _ledgerBest, "MAX", HeightBlue);
-        if (lf != null) lf.text = "<color=#8A6FA8>FLIPS</color>  " + _totalFlips;
+        var lf = EnsureLedgerRow(ref _ledgerFlips, Loc.Get("hud_flips"), new Color(1f, 0.85f, 0.4f));
+        var lb = EnsureLedgerRow(ref _ledgerBest, Loc.Get("hud_max"), HeightBlue);
+        if (lf != null) lf.text = $"<color=#8A6FA8>{Loc.Get("hud_flips")}</color>  {_totalFlips}";
         // Shows the BANKED peak, not the live one: the row must hold still
         // until the landing chip arrives and hands the new value over —
         // otherwise the number has already climbed on its own and the flight
         // delivers nothing.
-        if (lb != null) lb.text = "<color=#8A6FA8>MAX</color>  " + _bankedPeak + " m";
+        if (lb != null) lb.text = $"<color=#8A6FA8>{Loc.Get("hud_max")}</color>  {_bankedPeak} m";
 
         // ---- source rows: retired ----
         // Every dog carries its own full counter now, and the breakdown chip
@@ -2078,17 +2079,17 @@ public partial class CrazyPanDogUIController : MonoBehaviour
         // mid-word on a narrow portrait panel. The ×N is its own pink stamp.
         return partnerCount switch
         {
-            1 => "NEW\nCHALLENGER!",
-            2 => "ANOTHER\nONE!",
-            _ => "DOG\nSTORM!",
+            1 => Loc.Get("challenger_1"),
+            2 => Loc.Get("challenger_2"),
+            _ => Loc.Get("challenger_3"),
         };
     }
 
     static string PartnerDogName(int partnerCount) => partnerCount switch
     {
-        1 => "BLUE DOG",
-        2 => "PURPLE DOG",
-        _ => "PINK DOG",
+        1 => Loc.Get("dog_blue"),
+        2 => Loc.Get("dog_purple"),
+        _ => Loc.Get("dog_pink"),
     };
 
     // The new dog in its own colour: pre-recoloured art (UI Toolkit images
@@ -2109,7 +2110,7 @@ public partial class CrazyPanDogUIController : MonoBehaviour
         _introCardPortrait.AddToClassList("intro-card-portrait");
         _introCardName = new Label { pickingMode = PickingMode.Ignore };
         _introCardName.AddToClassList("intro-card-name");
-        var sub = new Label("JOINS THE PAN") { pickingMode = PickingMode.Ignore };
+        var sub = new Label(Loc.Get("challenger_joins")) { pickingMode = PickingMode.Ignore };
         sub.AddToClassList("intro-card-sub");
         _introX2 = new Label { pickingMode = PickingMode.Ignore };
         _introX2.AddToClassList("intro-x2");
@@ -2308,9 +2309,9 @@ public partial class CrazyPanDogUIController : MonoBehaviour
 
     static string PartnerMilestoneLabel(int partnerCount) => partnerCount switch
     {
-        1 => "DOUBLE DOG!\nSCORE \u00d72",
-        2 => "TRIPLE DOG!\nSCORE \u00d73",
-        _ => $"DOG STORM!\nSCORE \u00d7{partnerCount + 1}",
+        1 => Loc.Get("milestone_dogs_2"),
+        2 => Loc.Get("milestone_dogs_3"),
+        _ => Loc.Format("milestone_dogs_more", partnerCount + 1),
     };
 
     static string PartnerMilestoneClass(int partnerCount) => "ms-5";
@@ -2846,6 +2847,7 @@ public partial class CrazyPanDogUIController : MonoBehaviour
             HeightPts = heightGain,
             Perfect = info.WasPerfectLanding,
             Dogs = Mathf.Max(1, _maxDogsThisRun),
+            Gain = landingGain,
         });
         if (_tallyRunner == null)
             _tallyRunner = StartCoroutine(TallyRunner());
@@ -2912,6 +2914,8 @@ public partial class CrazyPanDogUIController : MonoBehaviour
         public int HeightPts;
         public bool Perfect;
         public int Dogs;
+        /// <summary>What the landing scored, Hot Pan bonus included: the bank must end on the same number.</summary>
+        public int Gain;
     }
 
     readonly System.Collections.Generic.Queue<TallyJob> _tallyQueue = new();
@@ -3012,11 +3016,11 @@ public partial class CrazyPanDogUIController : MonoBehaviour
 
     IEnumerator TallyOne(TallyJob job)
     {
-        var fRow = EnsureLedgerRow(ref _ledgerFlips, "FLIPS", new Color(1f, 0.85f, 0.4f));
-        var bRow = EnsureLedgerRow(ref _ledgerBest, "MAX", HeightBlue);
+        var fRow = EnsureLedgerRow(ref _ledgerFlips, Loc.Get("hud_flips"), new Color(1f, 0.85f, 0.4f));
+        var bRow = EnsureLedgerRow(ref _ledgerBest, Loc.Get("hud_max"), HeightBlue);
         if (fRow == null)
         {
-            _comboBankTotal += (job.FlipsPts + job.HeightPts) * (job.Perfect ? 2 : 1) * job.Dogs;
+            _comboBankTotal += job.Gain;
             yield break;
         }
 
@@ -3151,10 +3155,10 @@ public partial class CrazyPanDogUIController : MonoBehaviour
     {
         var root = _ui != null ? _ui.rootVisualElement : null;
         int sum = job.FlipsPts + job.HeightPts;
-        int gain = sum * 2 * job.Dogs;
+        int hotPanBonus = job.Gain - sum * 2 * job.Dogs;
         if (root == null || _comboPanelTotal == null || _perfectGate == null || _perfectGate.panel == null)
         {
-            _comboBankTotal += gain;
+            _comboBankTotal += job.Gain;
             _bankPulse = Mathf.Max(_bankPulse, 1f);
             yield break;
         }
@@ -3194,7 +3198,7 @@ public partial class CrazyPanDogUIController : MonoBehaviour
         yield return WaitUnscaled(0.12f);
 
         // …and the gate doubles it.
-        a.text = "+" + (sum * 2) + (job.Dogs > 1 ? "  \u00d7" + job.Dogs : "");
+        a.text = "+" + (sum * 2) + (job.Dogs > 1 ? "  \u00d7" + job.Dogs : "") + (hotPanBonus > 0 ? "  +" + hotPanBonus : "");
         a.style.color = new Color(1f, 0.55f, 0.85f);
         a.style.fontSize = 22f;
         if (job.Dogs > 1) _multPop = 1f;
@@ -3204,7 +3208,7 @@ public partial class CrazyPanDogUIController : MonoBehaviour
         yield return MoveChip(a, gate, _comboPanelTotal.worldBound.center, 0.3f);
         a.RemoveFromHierarchy();
 
-        _comboBankTotal += gain;
+        _comboBankTotal += job.Gain;
         _bankPulse = Mathf.Max(_bankPulse, 1.5f);
     }
 

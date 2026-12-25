@@ -250,7 +250,7 @@ public partial class CrazyPanDogUIController
         HideElement(_gameOverAngleRow);
         HideElement(_gameOverTimeRow);
 
-        if (_gameOverScoreSub != null) _gameOverScoreSub.text = "TIME";
+        if (_gameOverScoreSub != null) _gameOverScoreSub.text = Loc.Get("go_time");
         if (_gameOverExtraStats != null) ShowElement(_gameOverExtraStats);
         if (_endStatFlips != null) _endStatFlips.text = _winFlips.ToString();
         if (_endStatPerfect != null) _endStatPerfect.text = _winPerfect.ToString();

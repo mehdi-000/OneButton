@@ -654,7 +654,8 @@ public class CameraFlyIn : MonoBehaviour
             (prompt, 1.0f, Vector2.zero),
         };
         foreach (var p in pieces) if (p.el != null) p.el.style.opacity = 0f;
-        _startScreen.style.opacity = StyleKeyword.Null;
+        // Not StyleKeyword.Null: that left the resolved opacity at 0 and the title stayed blank.
+        _startScreen.style.opacity = 1f;
 
         float t = 0f;
         while (t < 1.4f)
@@ -678,7 +679,7 @@ public class CameraFlyIn : MonoBehaviour
         foreach (var p in pieces)
         {
             if (p.el == null) continue;
-            p.el.style.opacity = StyleKeyword.Null;
+            p.el.style.opacity = 1f;
             p.el.style.translate = StyleKeyword.Null;
             p.el.style.scale = StyleKeyword.Null;
         }

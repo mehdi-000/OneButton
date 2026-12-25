@@ -218,7 +218,7 @@ public partial class CrazyPanDogUIController
 
         string text = useFiniteEndMode
             ? "Crazy PanDog"
-            : $"{_runScore:N0} points in Crazy PanDog. Beat that.";
+            : Loc.Format("share_score", _runScore.ToString("N0"));
         if (!string.IsNullOrEmpty(PlatformServices.StoreUrl)) text += " " + PlatformServices.StoreUrl;
         PlatformServices.ShareImage(path, text);
         _sharing = false;
@@ -363,7 +363,7 @@ public partial class CrazyPanDogUIController
         bool compact = aboveCount > 0 || belowCount > 0;
         if (count == 0)
         {
-            var empty = new Label("No scores yet.\nLand on your butt and get on the board!");
+            var empty = new Label(Loc.Get("scores_empty"));
             empty.AddToClassList("leaderboard-empty");
             list.Add(empty);
             return;

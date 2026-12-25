@@ -668,7 +668,7 @@ public class CeilingStages : MonoBehaviour
     {
         if (Time.timeScale <= 0f) yield break;
         const float Stop = 0.02f;
-        float prev = Time.timeScale;
+        float prev = RunJuiceOverlay.TimeScaleWithoutHitstop;
         Time.timeScale = Stop;
         yield return new WaitForSecondsRealtime(hitStopSeconds);
         if (Mathf.Approximately(Time.timeScale, Stop)) Time.timeScale = prev;
@@ -1011,7 +1011,7 @@ public class CeilingStages : MonoBehaviour
         if (_zoom != null && breakShake > 0f) _zoom.TriggerShake(breakShake, 0.6f);
         StartCoroutine(PunchIn());
         bool paused = celebrationSeconds > 0f && Time.timeScale > 0f;
-        float prev = Time.timeScale;
+        float prev = RunJuiceOverlay.TimeScaleWithoutHitstop;
         if (paused)
         {
             Time.timeScale = celebrationTimeScale;

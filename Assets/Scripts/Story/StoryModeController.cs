@@ -194,7 +194,12 @@ public class StoryModeController : MonoBehaviour
         _root = uiDocument.rootVisualElement;
 
         var sticker = _root.Q<Label>("tutorial-hint");
-        if (sticker != null && !string.IsNullOrEmpty(titleStickerText)) sticker.text = titleStickerText;
+        if (sticker != null && !string.IsNullOrEmpty(titleStickerText))
+        {
+            sticker.text = titleStickerText;
+            // Renamed so UILocalizer does not put the arcade hint back on a language switch.
+            sticker.name = "story-title-sticker";
+        }
 
         BuildBubbles();
         BuildBox();

@@ -65,7 +65,6 @@ public static class Loc
             "LANDE AUF DEM PO!\n<size=62%><color=#8A5CC0>PERFEKT = ×2 PUNKTE</color></size>"),
         ["btn_options"] = ("OPTIONS", "OPTIONEN"),
         ["btn_scores"] = ("SCORES", "REKORDE"),
-        ["default_player"] = ("Player", "Spieler"),
 
         // Options & Language
         ["options_title"] = ("OPTIONS", "OPTIONEN"),
@@ -86,7 +85,10 @@ public static class Loc
 
         // Leaderboard
         ["scores_title"] = ("SCORES", "REKORDE"),
-        ["scores_empty"] = ("No scores yet — go flip!", "Noch keine Rekorde — los geht's!"),
+        ["scores_empty"] = (
+            "No scores yet.\nLand on your butt and get on the board!",
+            "Noch keine Rekorde.\nLande auf dem Po und hol dir den ersten!"),
+        ["share_score"] = ("{0} points in Crazy PanDog. Beat that.", "{0} Punkte in Crazy PanDog. Mach das mal nach."),
 
         // Pause
         ["pause_resume"] = ("TAP TO RESUME", "TIPPEN ZUM WEITERSPIELEN"),
@@ -100,10 +102,16 @@ public static class Loc
         ["callout_hot_pan"] = ("HOT PAN! ×{0}", "HEISSE PFANNE! ×{0}"),
         ["callout_ouch"] = ("OUCH!", "AUTSCH!"),
         ["callout_ouch_angle"] = ("OUCH!\n{0}°", "AUTSCH!\n{0}°"),
-        ["callout_new_challenger"] = ("NEW CHALLENGER!", "NEUER HUND!"),
-        ["callout_second_dog"] = ("SECOND DOG!", "ZWEITER HUND!"),
-        ["callout_third_dog"] = ("THIRD DOG!", "DRITTER HUND!"),
-        ["callout_pack_dogs"] = ("{0} DOGS!", "{0} HUNDE!"),
+        ["challenger_1"] = ("NEW\nCHALLENGER!", "NEUER\nHUND!"),
+        ["challenger_2"] = ("ANOTHER\nONE!", "NOCH\nEINER!"),
+        ["challenger_3"] = ("DOG\nSTORM!", "HUNDE-\nSTURM!"),
+        ["challenger_joins"] = ("JOINS THE PAN", "SPRINGT MIT"),
+        ["milestone_dogs_2"] = ("DOUBLE DOG!\nSCORE ×2", "DOPPELHUND!\nPUNKTE ×2"),
+        ["milestone_dogs_3"] = ("TRIPLE DOG!\nSCORE ×3", "DREI HUNDE!\nPUNKTE ×3"),
+        ["milestone_dogs_more"] = ("DOG STORM!\nSCORE ×{0}", "HUNDESTURM!\nPUNKTE ×{0}"),
+        ["dog_blue"] = ("BLUE DOG", "BLAUER HUND"),
+        ["dog_purple"] = ("PURPLE DOG", "LILA HUND"),
+        ["dog_pink"] = ("PINK DOG", "PINKER HUND"),
 
         // Game Over
         ["go_score"] = ("SCORE", "PUNKTE"),
@@ -139,9 +147,6 @@ public static class Loc
         ["unlock_shorts"] = ("Unlock a second dog", "Schalte den 2. Hund frei"),
         ["unlock_overalls"] = ("Land 100 total flips", "Lande 100 Saltos insgesamt"),
         ["unlock_kicker"] = ("NEW SKIN!", "NEUER SKIN!"),
-        ["unlock_toast"] = ("NEW SKIN: {0}!", "NEUER SKIN: {0}!"),
-        ["unlock_locked"] = ("LOCKED · {0}", "GESPERRT · {0}"),
-        ["skin_count"] = ("{0} / {1} SKINS", "{0} / {1} SKINS"),
         ["go_next_skin"] = ("Next skin · {0}: {1} ({2}/{3})", "Nächster Skin · {0}: {1} ({2}/{3})"),
 
         // Guides (Gull)
@@ -156,6 +161,8 @@ public static class Loc
         ["guide_keep_spin"] = ("Hold to keep spinning.", "Halten zum Weiterdrehen."),
         ["guide_j1_release"] = ("One spin! Now <b>let go</b> to land butt first.", "Ein Salto! Jetzt <b>loslassen</b> für die Po-Landung."),
         ["guide_j2_release"] = ("Three spins! <b>Let go</b>.", "Drei Saltos! <b>Loslassen</b>."),
+        ["guide_j1_landed"] = ("Butt first means bounce. Nice!", "Po zuerst gibt Schwung. Stark!"),
+        ["guide_j2_landed"] = ("See? 3 spins = way higher. And a <b>perfect</b> landing scores ×2.", "Siehst du? 3 Saltos = viel höher. Und eine <b>perfekte</b> Landung zählt ×2."),
         ["guide_pack_1"] = ("A second dog! Hold: your thumb spins <b>both</b> at once. Try it!", "Ein zweiter Hund! Halten dreht <b>beide</b> gleichzeitig. Probier's!"),
         ["guide_pack_2"] = ("Land <b>both</b> butt first. If one crashes, the run is over. Every dog <b>doubles</b> your points! Tap to go.", "Lande <b>beide</b> auf dem Po. Stürzt einer ab, ist Schluss. Jeder Hund <b>verdoppelt</b> deine Punkte! Tippen zum Start."),
         ["guide_pack_go"] = ("Hold to spin them together. Go!", "Halte, um beide zusammen zu drehen. Los!"),

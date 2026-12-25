@@ -735,15 +735,6 @@
     -unity-text-align: middle-right;
 }
 
-.combo-panel--hot .combo-panel-total {
-    color: rgb(255, 232, 120);
-    scale: 1.08 1.08;
-}
-
-.combo-panel--hot .combo-panel-mult {
-    color: var(--sticker-orange);
-}
-
 .player-name-row {
     flex-direction: row;
     align-items: center;

@@ -98,6 +98,7 @@ public sealed class SkinPicker : IDisposable
     /// <summary>Show the stored choice; called when the card opens.</summary>
     public void Refresh()
     {
+        SkinUnlocks.KeepEquipped();
         string selected = DogSkins.Selected;
         _index = 0;
         for (int i = 0; i < SkinUnlocks.All.Length; i++)

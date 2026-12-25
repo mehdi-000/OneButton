@@ -186,13 +186,13 @@ public class FirstJumpGuide : MonoBehaviour
         {
             _jump = 2;
             _step = Step.WaitTop;
-            Show("Butt first means bounce. Nice!", "", 1.6f);
+            Show(Loc.Get("guide_j1_landed"), "", 1.6f);
         }
         else if (_jump == 2)
         {
             _jump = 3;
             _step = Step.Free;
-            Show("See? 3 spins = way higher. And a <b>perfect</b> landing scores ×2.", "", 3f);
+            Show(Loc.Get("guide_j2_landed"), "", 3f);
         }
         else
         {

@@ -324,7 +324,7 @@ public partial class CrazyPanDogUIController
         // Sentences here ran out of the half-width tile.
         if (_gameOverRankCaption != null)
         {
-            _gameOverRankCaption.text = "YOUR RANK";
+            _gameOverRankCaption.text = Loc.Get("go_your_rank");
             ShowElement(_gameOverRankCaption);
         }
 
